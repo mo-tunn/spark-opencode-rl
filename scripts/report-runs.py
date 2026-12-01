@@ -31,8 +31,11 @@ def summarize(run: Path) -> dict:
     vram = [row["used_vram_mib"] for row in hardware if row.get("used_vram_mib") is not None]
     hist = {str(n): sum(sum(group["rewards"]) == n for group in complete) for n in range(5)}
     elapsed = state.get("elapsed_seconds")
+    disposition = state["state"]
+    if disposition == "running" and "resource_upper_bound_usd" in state:
+        disposition = "interrupted_during_finalization"
     return {
-        "run_id": launch["run_id"], "stage": launch["stage"], "state": state["state"],
+        "run_id": launch["run_id"], "stage": launch["stage"], "state": disposition,
         "elapsed_seconds": elapsed, "estimated_upper_bound_usd": state.get("resource_upper_bound_usd"),
         "observed_episode_attempts": len(episodes), "scored_episodes": len(scored),
         "scored_passes": sum(episode["reward"] for episode in scored),

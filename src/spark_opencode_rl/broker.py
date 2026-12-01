@@ -15,9 +15,6 @@ from types import MethodType
 from .config import atomic_write, canonical_json
 from .harbor_tasks import stage_task
 
-CAPTURE_PORT = 18740
-
-
 def candidate_patch(base: Path, candidate: Path) -> str:
     def files(root: Path) -> dict[str, Path]:
         if root.is_symlink():
@@ -168,7 +165,7 @@ def main() -> None:
     if args.command == "modal-rollout":
         import modal
 
-        with capture_listener(CAPTURE_PORT, os.environ["SPARK_ENGINE_URL"],
+        with capture_listener(0, os.environ["SPARK_ENGINE_URL"],
                               os.environ["SPARK_ENGINE_KEY"],
                               os.environ["SPARK_CAPTURE_ADMIN"], bind="0.0.0.0") as (app, port):
             with modal.forward(port) as tunnel:

@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "balance": {"usd": 30, "source": "operator attestation", "browser": "access host unavailable"},
+  "workspace_image": "im-ZQt0hujNuGuFDV5AUFSUhD",
+  "remote_attempts": [
+    {"id": "ap-Neiueg9pEzRIhYCcIwpWiB", "kind": "workspace CPU preparation", "outcome": "Dockerfile shell command contained a literal newline"},
+    {"id": "ap-li1GNJo3SlZWieqecTbOwP", "kind": "workspace CPU preparation", "outcome": "official OpenCode v1.19.6 and pytest 9.0.2 verified"},
+    {"id": "ap-14GzSnsH7vMJQbKN84Y68M", "kind": "model CPU warmup", "outcome": "10 committed verified files, 3425512511 bytes"},
+    {"id": "ap-WDdBFchFRY9wwucCne1lTe", "kind": "sandbox network CPU proof", "outcome": "tunnel could not reach loopback-only HTTP listener"},
+    {"id": "ap-KdsLSdo0lc9J1qLE4Re1Wm", "kind": "sandbox network CPU proof", "outcome": "allowlisted TLS succeeded, missing auth and unrelated egress denied"},
+    {"id": "ap-nBJZr1XaQwSJ6E12lSjQ2U", "kind": "pilot a", "outcome": "image lock validation failed before GPU"},
+    {"id": "ap-5b8JDOY7LjMPnDVWGoV4Ti", "kind": "pilot b", "outcome": "single L40S loaded BF16 successfully, provider identifier KeyError, confirmed stopped"},
+    {"id": "ap-TL48ohzt6HU2qPjUM15IMA", "kind": "pilot c", "outcome": "live BF16 exact tokens observed, repeatable log probability mismatch above fixed threshold, confirmed stopped"},
+    {"id": "ap-FgsaRJfE3kKroiYRS5icfQ", "kind": "pilot d", "outcome": "running with FP32 reduction and 512-token turn cap"}
+  ]
+}

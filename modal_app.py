@@ -120,6 +120,9 @@ def stage_job(spec: dict) -> dict:
             else:
                 status["state"] = "finished" if worker.returncode == 0 else "failed"
             status["policy_exit_code"] = worker.returncode
+    except BaseException:
+        status["state"] = "interrupted"
+        raise
     finally:
         status["elapsed_seconds"] = time.monotonic() - t0
         status["resource_upper_bound_usd"] = status["elapsed_seconds"] * 3.5 / 3600
