@@ -17,7 +17,7 @@ def main() -> None:
     args = parser.parse_args()
     local = []
     table = io.StringIO(newline="")
-    writer = csv.writer(table)
+    writer = csv.writer(table, lineterminator="\n")
     writer.writerow(["run_id", "request_index", "uncached_prefill_tokens", "prefill_ms"])
     for path in sorted(args.artifacts.glob("local-smoke-*")):
         if not (path / "result.json").exists():

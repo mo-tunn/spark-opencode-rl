@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "recorded_utc_date": "2026-12-01",
+  "scientific_status": "INCONCLUSIVE",
+  "gates": {
+    "G0": {
+      "status": "PASS",
+      "commands": ["uv lock --check", "uv run --locked --python 3.12 pytest -q", "python -m spark_opencode_rl prepare-data", "python -m modal app list --json"],
+      "evidence": ["artifacts/local-preflight/pytest-result.json", "artifacts/local-preflight/modal-cli.json", "data/split_manifest.json"],
+      "passed_tests": 16
+    },
+    "G1": {
+      "status": "PASS",
+      "scope": "isolated native GGUF wiring only",
+      "commands": ["wsl -d Ubuntu -- bash scripts/local-smoke.sh"],
+      "evidence": ["artifacts/local-smoke-20261201T194202Z-557", "artifacts/local-smoke-20261201T194833Z-311", "artifacts/local-smoke-20261201T195421Z-290"],
+      "limitations": "The 8K success had one truncated request. Both untruncated 12K episodes were verifier failures."
+    },
+    "G2": {
+      "status": "BLOCKED",
+      "reason": "Multi-turn BF16 native OpenCode capture through a qualified OpenEnv broker is unverified.",
+      "partial_evidence": "artifacts/local-bf16-probe-neutral/probe.json"
+    },
+    "G3": {
+      "status": "BLOCKED",
+      "reason": "Available Modal credit, private Harbor transport and G2 are unverified.",
+      "app_id": null,
+      "gpu_launches": 0
+    },
+    "G4": {"status": "BLOCKED", "reason": "G3 was not reached."},
+    "G5": {"status": "SKIPPED", "reason": "No online GRPO checkpoint."}
+  }
+}

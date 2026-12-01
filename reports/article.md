@@ -1,0 +1,62 @@
+# Spark X2.6 1.7B ile OpenCode içinde çevrimiçi GRPO için ön fizibilite
+
+## Özet
+
+Bu çalışma, Spark X2.6 1.7B modelinin aynı OpenCode uygulamasında GRPO ve LoRA ile eğitimden sonra daha çok yazılım görevini çözüp çözmediğini ölçmek için bir deney düzeni kurdu. Sabitlenmiş model ve yazılım sürümleriyle, resmi OpenCode’un araç döngüsü yerel ve yalıtılmış bir çalışma alanında yürütüldü. İlk 8K bağlamlı Q4_K_M denemesi doğru yama üretti ve bağımsız doğrulayıcıdan 1.0 aldı. Sunucu son çağrıda kırpma kaydetti. 12K bağlamlı ve bağlam kaydırması kapalı iki denemede doğrulayıcı ödülü 0.0 oldu. Kontrollerde başlangıç kodu ve yanlış yama reddedildi, oracle çözümü kabul edildi. Aynı modelin BF16 tabanı ile GRPO LoRA uyarlaması arasında eşli sonuç ölçülmedi. Çalışma, yazılım ve doğrulayıcı bağlantısına ilişkin kanıt sunuyor. Eğitimin başarı oranına etkisi belirsiz.
+
+**Anahtar kelimeler** OpenCode, Spark X2.6, GRPO, LoRA, doğrulanabilir ödül, araç kullanımı.
+
+## Abstract
+
+We prepared a study of online grouped reinforcement learning for the post-trained Spark X2.6 1.7B policy in the official OpenCode CLI. An isolated local Q4_K_M rollout produced a correct patch under an 8K context cap, with a truncation recorded on the final request. Two 12K rollouts with context shifting disabled produced no passing patch. Separate verifier controls accepted the oracle and rejected the untouched and deliberately incorrect candidates. The BF16 base-versus-adapter comparison and online GRPO run were not performed. The evidence verifies local harness and verifier wiring on one task and leaves the learning effect unresolved.
+
+## 1. Araştırma sorusu
+
+Hipotez, güncellenmiş politikanın aynı geliştirme ortamında daha çok görevi ilk denemede tamamlamasıdır. Bir görevin tamamlanması için araca verilmiş bir komut veya modelin kendi beyanı yeterli değildir. Ödül, aday değişikliğin bağımsız test sonucuna bağlanır. Birincil ölçüm iki politikanın eşlenmiş görevlerdeki başarı oranı farkıdır.
+
+## 2. İlgili çalışmalar
+
+Spark X2.6’nın model kartı mimariyi, araç biçimini ve farklı çıkarım seçeneklerini açıklar. Hugging Face’in Harness Adapters çalışması farklı bir 1.7B modelin OpenCode uyarlaması için referans verir. TRL ve OpenEnv kaynakları harici bir aracın kendi döngüsünü yürütürken oluşan token ve log olasılıklarının yakalanmasını gösterir. Lego-RL yazılım görevlerinde doğrulanabilir ödül kullanımına başka bir örnektir. [Spark model kartı](https://huggingface.co/XHToken/Spark-X2.6-1.7B) · [Harness Adapters](https://huggingface.co/blog/harness-adapters-at-scale) · [OpenEnv Harbor](https://huggingface.co/docs/openenv/main/tutorials/harbor-harness) · [Lego-RL](https://arxiv.org/abs/2608.17393)
+
+## 3. Yöntem
+
+Yerel deneyde araç adımlarını resmi OpenCode v1.19.6 yürüttü. llama.cpp b12902, resmi Spark Q4_K_M dosyasını CPU’da yükledi. Linux ağ ad alanında sadece loopback etkinleştirildi. Bubblewrap her ajan ve doğrulayıcı çalışması için ayrı dosya sistemi ve süreç görünümü oluşturdu. Önerilen BF16 mimarisinde OpenEnv ve Harbor ayrı ortamda çalışacak. Spark ve PEFT güncel politikanın tek örneğini kullanacak. [Mimari](../docs/architecture.md)
+
+Önerilen GRPO ayarı aynı görev ve politika sürümünden dört ayrı bölüm üretir. rᵢ doğrulayıcı ödülü, r̄ grup ortalaması ve s grup standart sapması olmak üzere, göreli avantaj Aᵢ = (rᵢ − r̄) / (s + ε) biçimindedir. Aksiyon konumu için olasılık oranı ρ = exp(log πθ − log πold) olarak tanımlanır. Seçili GRPO kaybı min(ρA, clip(ρ, 1−εₗ, 1+εₕ)A) terimini bölümdeki etkin tokenlar üzerinde ortalar ve işaretini değiştirir. Yapılandırmada KL katsayısı 0. LoRA, seçilmiş doğrusal katmanlara (α/r)BA ekler. Taban ağırlıklar donmuş kalır. İlk değerler r = 16, α = 32 ve dropout 0’dır. Bunlar kurulmuş aday deney ayarlarıdır. [TRL GRPO](https://huggingface.co/docs/trl/grpo_trainer) · [LoRA](https://arxiv.org/abs/2106.09685)
+
+Ardışık model çağrılarının geçmişi bire bir aynı token ön ekine sahipse tek nedensel dizi kullanılabilir. Araç yanıtları ve maske dışı tokenlar bağlam olarak kalır. Ön ek yeniden yazıldığında iki çağrıyı yapay bir nedensel diziye birleştirmek davranış olasılığını değiştirir. Böyle bir durumda aday adaptör izleri reddeder. Alternatif çoklu satır uyarlaması bölüm başına ağırlığı korumalıdır. TRL’nin asenkron örneği bu token dallarını destekler ve ayrı çıkarım ile eğitim GPU’ları kullanır.
+
+## 4. Veri ve doğrulama
+
+Apache 2.0 lisanslı smol-software-harbor veri setinde 1.002 görev vardır. Belirlenen İngilizce Python alt kümesinden 50 eğitim adayı, 10 doğrulama adayı ve 30 test görevi sabitlendi. Repo ayrımı ve dosya parmak izleri kontrol edildi. Görev metni benzerliği beş kelimelik kümeler üzerinden ölçüldü. Ön eğitim verisi bilinmediği için veri sızıntısı riski bu kontrollerden sonra da bulunur. Yerel smoke görevi hava kalitesi bölme noktasıyla ilgili bir Python hata düzeltmesiydi. Test bölümünde hiçbir politika sonucu üretilmedi. [Veri kartı](../docs/data_card.md)
+
+Verifier başlangıç koduna 0.0, oracle değişikliğine 1.0 ve sınırda hatalı değişikliğe 0.0 verdi. Yanlış değişiklik görünür kontrolü geçti, gizli sınır testinde başarısız oldu. Ajan sırasında oracle ve verifier dizinleri bağlı değildi. Ajan sonlandıktan sonra aday dizin ayrı doğrulayıcı işlemine salt okunur sunuldu.
+
+## 5. Yerel sonuçlar ve belirsizlik
+
+İlk gerçek testte OpenCode 11 adım bitirdi. Dört okuma, bir düzenleme ve dört bash çağrısı tamamlandı. İki glob çağrısı hata verdi. Kodda PM2.5 bandının üst sınırı 200’den 150’ye düzeltildi ve doğrulayıcı 1.0 verdi. Ana çağrının ilk ön dolumu 5.812 token işledi. Son çağrıda 8K bağlam sınırında kırpma görüldü. İki sonraki koşuda 12K kullanıldı ve otomatik bağlam kaydırma kapatıldı. Sırasıyla 9 ve 12 agent adımı görüldü. Her iki koşunun doğrulayıcı ödülü 0.0 oldu ve sunucu kırpma kaydetmedi. Bu gözlemler bağlam artışının nedensel etkisini tahmin etmek için yetersizdir. [Sayısal özet](summary.json) · [Ön dolum tablosu](prefill.csv)
+
+![Yerel Spark GGUF isteklerinin ön dolum süreleri](figures/local-prefill.png)
+
+Şekil 1. Sunucunun her istekte önbellekten gelmeyen tokenlar için bildirdiği ön dolum süresi. Başlangıç ayarları ve koşular değiştiği için çizgiler karşılaştırmalı performans tahmini olarak yorumlanmamalı.
+
+Ayrı CPU kontrolünde gerçek BF16 ağırlıklar ve tokenizer kullanıldı. İki örneklenen token için davranış log olasılığı ile öğretmen zorlamalı yeniden hesaplama aynıydı. 16.748.032 LoRA parametresi eğitilebilir durumdaydı. Kısa, ödülsüz AdamW sayısal kontrolü adaptör hash’ini değiştirdi ve diskten yeniden yüklenen adaptör aynı log olasılıklarını üretti. Bu ölçüm uzun bağlamı veya OpenCode araç çağrılarını kapsamıyordu. [Sayısal kontrol kaydı](../artifacts/local-bf16-probe-neutral/probe.json)
+
+| Ölçüm | Durum |
+|---|---|
+| Orijinal BF16 pass@1 | Ölçülmedi |
+| RL LoRA BF16 pass@1 | Ölçülmedi |
+| Eşli fark, %95 güven aralığı ve McNemar | Ölçülmedi |
+| Gerçek GRPO güncellemesi, karma ödül grubu ve GPU tepe belleği | Ölçülmedi |
+
+İki kolda aynı görev kimlikleri ve tohum türetimi kullanılacak. Planlanan analiz eşli başarı tablosunu, yüzde puan farkını, görev düzeyinde eşli bootstrap güven aralığını ve tam McNemar testini içerir. Ortak puanlanmış görev sayısı daima gösterilecek. Bir tohum ve küçük görev kümesi genel kodlama kapasitesiyle ilgili geniş bir sonuç vermez. [Ön analiz protokolü](../docs/experiment_protocol.md)
+
+## 6. Uyum ve maliyet
+
+Spark’ın resmi Transformers 4.57.1 sürümü ile seçilen OpenEnv sürümü aynı Hugging Face Hub bağımlılığıyla çözülemedi. Bu nedenle politika ile capture ortamları ayrı kilitlendi. Spark uzak model kodu SDPA isteğini reddetti ve eager attention kullandı. Transformers’ın Spark model varsayılanlarından top-p değerini 0.95 alması, tam dağılım örneklemesi için açıkça kapatıldı. L40S üzerinde uzun bağlamın geriye yayılım maliyeti ölçülmedi. [Uyumluluk matrisi](../docs/compatibility_matrix.md)
+
+Modal CLI kimliği ve çalışma alanı erişimi doğrulandı. CLI kullanım raporu kullanılabilir kredi bakiyesi vermedi. 3 USD pilot, 20 USD eğitim ve 4 USD eşli değerlendirme sınırlarının yanında 3 USD rezerv öngörüldü. Kredi ve BF16 pilot kapıları tamamlanmadığı için bu proje ücretli Modal kaynak başlatmadı. [Maliyet modeli](../docs/cost_model.md)
+
+## 7. Sonuç
+
+Bir küçük görevde resmi OpenCode, yalıtılmış çalışma alanında Spark GGUF’la gerçek araç çağrıları ve başarılı bir yama üretti. Tam bağlamlı koşulun başarısız örneği, tek başarılı koşuyla kapasite sonucu çıkarmanın sakıncasını gösterdi. BF16 eğitim izi, politika güncellemesi ve eşli test koşusu olmadan GRPO hipotezi hakkında karar **INCONCLUSIVE**. Bir sonraki bilimsel kapı, bağımsız verifier eşliğinde gerçek BF16 çok turlu OpenCode örneklerinin ve politika sürümünün doğrulanmasıdır. [Uygulama kanıtları](implementation_report.md) · [Yeniden üretim](reproduction.md)
