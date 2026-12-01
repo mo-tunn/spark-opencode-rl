@@ -6,6 +6,7 @@ import pytest
 from spark_opencode_rl.artifacts import create_checksums, verify_checksums
 from spark_opencode_rl.budget import Budget
 from spark_opencode_rl.evaluate import paired_summary
+from spark_opencode_rl.episode_grpo import action_rows
 from spark_opencode_rl.provider import format_reply
 from spark_opencode_rl.traces import Episode, InvalidTrace, PromptFork, Turn, check_group, parity, prefix_rollout
 from spark_opencode_rl.train import group_seeds, rollout_rows
@@ -125,3 +126,17 @@ def test_artifact_inventory_detects_mutated_bytes(tmp_path):
     log.write_text('{"reward": 0}\n')
     with pytest.raises(ValueError, match="changed"):
         verify_checksums(tmp_path)
+
+
+def test_forked_turn_rows_use_one_quarter_weight_per_episode(episode):
+    fork = replace(episode.turns[-1], prompt=(4, 5, 99, 7, 8, 9))
+    varied = replace(episode, turns=(episode.turns[0], fork))
+    episodes = tuple(replace(item, episode_id=str(i), seed=i, reward=i % 2)
+                     for i, item in enumerate((episode, varied, episode, varied)))
+    rows = list(action_rows(episodes, (-1, 1, -1, 1), 16))
+    assert len(rows) == 8
+    for ep in episodes:
+        active = [row for row in rows if row.episode_id == ep.episode_id]
+        assert sum(row.scale for row in active) == pytest.approx(.25)
+        assert [row.scale for row in active] == pytest.approx([1/6, 1/12])
+    assert rows[3].turn.prompt == fork.prompt
