@@ -1,0 +1,34 @@
+{
+  "model": "spark-local/spark",
+  "small_model": "spark-local/spark",
+  "default_agent": "build",
+  "autoupdate": false,
+  "share": "disabled",
+  "enabled_providers": ["spark-local"],
+  "compaction": {"auto": false},
+  "agent": {"build": {"steps": 12}},
+  "provider": {
+    "spark-local": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Local Spark",
+      "options": {"baseURL": "http://127.0.0.1:18739/v1"},
+      "models": {
+        "spark": {
+          "name": "Spark X2.6 1.7B Q4_K_M",
+          "tool_call": true,
+          "limit": {"context": 12288, "output": 768}
+        }
+      }
+    }
+  },
+  "permission": {
+    "*": "deny",
+    "read": "allow",
+    "list": "allow",
+    "glob": "allow",
+    "grep": "allow",
+    "edit": "allow",
+    "bash": "allow",
+    "todowrite": "allow"
+  }
+}

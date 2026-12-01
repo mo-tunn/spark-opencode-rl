@@ -1,0 +1,16 @@
+# Compatibility matrix
+
+Runtime pins are recorded in `uv.lock`, architecture and asset pins in `configs/local.toml` and `src/spark_opencode_rl/model.py`.
+
+| Combination | API and scope | Status | Issue, decision and evidence |
+|---|---|---|---|
+| Transformers 4.57.1 + Spark config, tokenizer and remote code | `AutoConfig`, `AutoTokenizer`, `apply_chat_template` | Local config and tokenizer verified | Loaded offline from pinned source. Observed `spark2_5`, head dimension 256 and vocabulary 131,072. Full weights and BF16 behavior are separately measured by `scripts/model-probe.py`. |
+| TRL 1.19.0 + Transformers 4.57.1 + PEFT 0.18.1 | `GRPOTrainer` import, `rollout_func`, `env_mask` | Import verified, GPU untested | The sync trainer can receive external rollouts with tools disabled in TRL. Native OpenCode performs tool execution. Use exact prefix concatenation only when every next prompt contains the entire previous token sequence. |
+| OpenEnv 0.15.0 + Transformers 4.57.1 | `huggingface_hub` dependency | Incompatible in one interpreter | OpenEnv needs Hub >=1.29, Transformers needs Hub <1. Use the locked broker environment for capture and the locked policy environment for generation and training. |
+| OpenEnv 0.15.0 + Harbor 0.25.0 | `openenv harbor info --harness opencode --json` | Constructor verified | Local probe constructed the native OpenCode seam. Docker unavailable. Modal SDK availability checks passed. The probe launched no sandbox. |
+| Spark vLLM plugin + native LoRA serving | vLLM registration and `spark25` | Untested | `SupportsLoRA` absent in inspected model class. Do not assume native adapter updates. Transformers and PEFT on one policy instance avoid serving weight transfer as a candidate. |
+| TRL Harbor async example + one L40S | `HarnessAsyncGRPOTrainer` | Out of scope for one GPU | The reference launcher uses separate inference and training devices. Fork aware collation is available to evaluate as a possible reuse point for a future sequential runner. |
+| Spark BF16 + Ada SM89 | Attention forward, backward, cache, PEFT | GPU untested | The pinned remote code calls its eager attention kernel directly and lacks the Transformers SDPA capability flag. Forcing SDPA failed locally during model construction. The CPU probe uses the supported eager path. Test real BF16 kernels, long context backward and peak memory before any main run. |
+| Spark template + native OpenCode multi-turn | OpenAI Chat, tool JSON conversion, auxiliary labeling | TRAIN untested | Re-rendered tool JSON and changed or compacted prefixes can alter token IDs. Exact prefix validator refuses a fork. Full training requires a fully qualified episode-weighted path in the presence of forks. |
+| Modal CLI 1.4.1 + specified profile | `token new --profile`, `app list`, `billing report` | Auth and read access verified | CLI billing report exposes completed usage intervals. Available credit is unverified. CLI and its client credentials are the account interface. |
+| Harbor + Modal isolation | Direct sandbox and restricted broker transport | Untested | Installed capability alone provides no evidence of negative controls, egress restrictions, private capture reachability, or separate verifier execution on Modal. |

@@ -1,0 +1,127 @@
+from dataclasses import replace
+from decimal import Decimal
+
+import pytest
+
+from spark_opencode_rl.artifacts import create_checksums, verify_checksums
+from spark_opencode_rl.budget import Budget
+from spark_opencode_rl.evaluate import paired_summary
+from spark_opencode_rl.provider import format_reply
+from spark_opencode_rl.traces import Episode, InvalidTrace, PromptFork, Turn, check_group, parity, prefix_rollout
+from spark_opencode_rl.train import group_seeds, rollout_rows
+
+
+@pytest.fixture
+def episode():
+    return Episode("ep", "group", "task", "state", "v0", 1, 1.0, (
+        Turn("first", "v0", "action", (4, 5), (6, 7), (-1., -2.), (0, 0, 1, 1)),
+        Turn("title", "v0", "auxiliary", (11,), (12,), (-.2,), (0, 0)),
+        Turn("last", "v0", "action", (4, 5, 6, 7, 8, 9), (10,), (-.3,), (0, 0, 0, 0, 0, 0, 1)),
+    ))
+
+
+def test_causal_join_masks_tools_and_excludes_title(episode):
+    row = prefix_rollout(episode, 16)
+    assert row["prompt_ids"] == [4, 5]
+    assert row["completion_ids"] == [6, 7, 8, 9, 10]
+    assert row["env_mask"] == [1, 1, 0, 0, 1]
+    assert row["logprobs"] == [-1., -2., 0., 0., -.3]
+
+
+def test_causal_join_refuses_a_prompt_fork(episode):
+    fork = replace(episode.turns[-1], prompt=(4, 5, 99, 7, 8, 9))
+    with pytest.raises(PromptFork):
+        prefix_rollout(replace(episode, turns=(*episode.turns[:-1], fork)), 16)
+
+
+@pytest.mark.parametrize("change", [
+    {"behavior_logprobs": ()},
+    {"behavior_logprobs": (float("nan"), -2.)},
+    {"behavior_logprobs": (float("inf"), -2.)},
+    {"loss_mask": (1, 0, 1, 1)},
+    {"loss_mask": (0, 0, 0, 0)},
+    {"policy": "stale"},
+])
+def test_invalid_trace_is_rejected(episode, change):
+    turns = (replace(episode.turns[0], **change), *episode.turns[1:])
+    with pytest.raises(InvalidTrace):
+        prefix_rollout(replace(episode, turns=turns), 16)
+
+
+def test_overflow_and_missing_reward(episode):
+    with pytest.raises(InvalidTrace, match="overflowing"):
+        prefix_rollout(episode, 6)
+    with pytest.raises(InvalidTrace, match="reward"):
+        prefix_rollout(replace(episode, reward=None), 16)
+
+
+def test_group_identity_and_unique_seeds(episode):
+    episodes = tuple(replace(episode, episode_id=str(i), seed=i, reward=i % 2) for i in range(4))
+    check_group(episodes, 16)
+    with pytest.raises(InvalidTrace, match="distinct"):
+        check_group((*episodes[:3], replace(episodes[-1], seed=0)), 16)
+    with pytest.raises(InvalidTrace, match="initial state"):
+        check_group((*episodes[:3], replace(episodes[-1], start_hash="different")), 16)
+
+
+def test_probability_parity_excludes_inactive_positions():
+    measure = parity((-1., -2., -3.), (-1., 9., -2.5), (1, 0, 1))
+    assert measure["n"] == 2
+    assert measure["mae"] == .25
+    assert measure["max_error"] == .5
+
+
+def test_credit_and_absolute_job_budget():
+    pilot = Budget("pilot", Decimal(30), Decimal(0), Decimal(0), Decimal(3))
+    assert pilot.timeout_seconds() == 3300
+    assert replace(pilot, verified_credit=Decimal(4)).timeout_seconds() == 900
+    assert replace(pilot, committed_total=Decimal("26.5")).timeout_seconds() == 300
+    with pytest.raises(ValueError, match="unverified"):
+        replace(pilot, verified_credit=None).timeout_seconds()
+    with pytest.raises(ValueError, match="No execution time"):
+        replace(pilot, verified_credit=Decimal(3)).timeout_seconds()
+
+
+def test_paired_statistics_and_missing():
+    result = paired_summary(list("abcdef"), dict(a=1, b=1, c=0, d=0, e=0),
+                            dict(a=1, b=0, c=1, d=1, e=0, f=1), seed=20261202)
+    assert result["missing"] == ["f"]
+    assert [result[key] for key in ("paired_n", "both_pass", "base_only", "tuned_only", "both_fail")] == [5, 1, 1, 2, 1]
+    assert result["delta_pp"] == 20
+    assert result["mcnemar_p"] == 1
+    empty = paired_summary(["a"], {}, {}, seed=20261202)
+    assert empty["delta_pp"] is None
+
+
+def test_spark_tool_reply_preserves_declared_types_and_unknown_call():
+    tool = {"type": "function", "function": {"name": "scan", "parameters": {
+        "properties": {"path": {"type": "string"}, "depth": {"type": "integer"}}
+    }}}
+    content = ("<tool_call>scan<arg_key>path</arg_key><arg_value>01</arg_value>"
+               "<arg_key>depth</arg_key><arg_value>2</arg_value></tool_call>"
+               "<tool_call>unknown</tool_call>")
+    reply = format_reply(content, [tool], "abc")
+    assert reply["content"] == "<tool_call>unknown</tool_call>"
+    assert reply["tool_calls"][0]["function"]["arguments"] == '{"path":"01","depth":2}'
+
+
+def test_trl_adapter_retains_episode_order_and_one_reward_per_episode(episode):
+    seeds = group_seeds(20261201, "group")
+    episodes = tuple(replace(episode, episode_id=str(i), seed=seed, reward=i % 2)
+                     for i, seed in enumerate(seeds))
+    result = rollout_rows(["task"] * 4, episodes, "group", "v0", seeds, 16)
+    assert result["verified_reward"] == [0, 1, 0, 1]
+    assert result["episode_id"] == ["0", "1", "2", "3"]
+    assert result["env_mask"] == [[1, 1, 0, 0, 1]] * 4
+    with pytest.raises(InvalidTrace, match="scheduled"):
+        rollout_rows(["task"] * 4, episodes[::-1], "group", "v0", seeds, 16)
+
+
+def test_artifact_inventory_detects_mutated_bytes(tmp_path):
+    log = tmp_path / "record.jsonl"
+    log.write_text('{"reward": 1}\n')
+    create_checksums(tmp_path)
+    verify_checksums(tmp_path)
+    log.write_text('{"reward": 0}\n')
+    with pytest.raises(ValueError, match="changed"):
+        verify_checksums(tmp_path)

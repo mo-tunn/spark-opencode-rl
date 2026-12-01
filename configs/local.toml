@@ -1,0 +1,22 @@
+[model]
+repository = "XHToken/Spark-X2.6-1.7B"
+revision = "0e60633b345b19ba9f56ed1fda197acd271e8546"
+gguf_repository = "XHToken/Spark-X2.6-1.7B-GGUF"
+gguf_revision = "c4bc25be0e537d55266d90a08bdef931f4cf580a"
+gguf_file = "Spark-X2.6-1.7B-Q4_K_M.gguf"
+gguf_sha256 = "7abd9859c10924be3c583945456fa9b25d0569484876105a7b7376f7938fffb7"
+
+[harness]
+opencode_release = "v1.19.6"
+opencode_linux_x64_sha256 = "47734e08968b30cc22a0bffb6d9feeed76ad4aa743213a12122040392d09a057"
+llama_release = "b12902"
+llama_revision = "386e41466bcb547203abdbf700a3bab45c7a2067"
+llama_linux_x64_sha256 = "921f7abd9b08785c39ed569f6bb5514111e15dc30ea4bfc220bcacef61524007"
+
+[data]
+repository = "efederici/smol-software-harbor"
+revision = "3f3cfaf6c8ebcc43335296a50f164f7ade6612ad"
+seed = 20261201
+train_target = 50
+validation_target = 10
+test_target = 30
