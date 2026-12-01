@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import difflib
 import json
 import os
 import socket
@@ -17,13 +18,57 @@ from .harbor_tasks import stage_task
 CAPTURE_PORT = 18740
 
 
+def candidate_patch(base: Path, candidate: Path) -> str:
+    def files(root: Path) -> dict[str, Path]:
+        if root.is_symlink():
+            raise ValueError("Workspace artifact root is a symbolic link")
+        return {
+            path.relative_to(root).as_posix(): path for path in root.rglob("*")
+            if path.is_file() and not path.is_symlink()
+            and not set(path.relative_to(root).parts).intersection({".git", ".pytest_cache", "__pycache__"})
+        }
+
+    original, final = files(base), files(candidate)
+    diffs = []
+    total = 0
+    for name in sorted(original.keys() | final.keys()):
+        a, b = original.get(name), final.get(name)
+        if any(path and path.stat().st_size > 262144 for path in (a, b)):
+            diffs.append(f"Large file omitted: {name}\n")
+            continue
+        before, after = (path.read_bytes() if path else b"" for path in (a, b))
+        if before == after and bool(a) == bool(b):
+            continue
+        try:
+            change = "".join(difflib.unified_diff(
+                before.decode().splitlines(keepends=True), after.decode().splitlines(keepends=True),
+                f"a/{name}" if a else "/dev/null", f"b/{name}" if b else "/dev/null",
+            ))
+        except UnicodeError:
+            change = f"Binary file differs: {name}\n"
+        total += len(change)
+        if total > 262144:
+            diffs.append("Patch output truncated at 262144 characters\n")
+            break
+        diffs.append(change)
+    return "".join(diffs)
+
+
 def _prepare_opencode(trial) -> None:
     """Configure the upstream installed-agent wrapper without changing OpenCode."""
     agent = trial.agent
     config = deepcopy(agent._opencode_config)
-    provider, model = agent._native_model_parts()
+    providers = config["provider"]
+    if len(providers) != 1:
+        raise ValueError("Expected one OpenEnv capture provider")
+    provider = next(iter(providers))
+    models = providers[provider]["models"]
+    if len(models) != 1:
+        raise ValueError("Expected one Spark model")
+    model = next(iter(models))
+    turn_limit = int(os.environ.get("SPARK_TURN_LIMIT", "768"))
     config["provider"][provider]["models"][model].update(
-        {"tool_call": True, "limit": {"context": 12288, "output": 768}}
+        {"tool_call": True, "limit": {"context": 12288, "output": turn_limit}}
     )
     config.update({"enabled_providers": [provider], "small_model": f"{provider}/{model}",
                    "autoupdate": False, "share": "disabled", "compaction": {"auto": False},
@@ -91,7 +136,8 @@ def capture_listener(port: int, engine_url: str, engine_key: str, admin_key: str
     from openenv.core.harness.capture.server import create_app
 
     app = create_app(llm_url=engine_url, model="spark", provider="openai",
-                     max_output_tokens=768, max_model_calls=12, require_registered=True,
+                     max_output_tokens=int(os.environ.get("SPARK_TURN_LIMIT", "768")),
+                     max_model_calls=12, require_registered=True,
                      capture_level="tokens", admin_key=admin_key, api_key=engine_key)
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.bind((bind, port))
@@ -137,6 +183,12 @@ def main() -> None:
             if source.stat().st_size < 65536:
                 atomic_write(args.output / "verifier.json", canonical_json(json.loads(source.read_bytes())))
                 break
+        for candidate in (args.output / "trial").glob("*/artifacts/candidate"):
+            patch = candidate_patch(args.input / "environment/workdir", candidate)
+            if any(value and value in patch for value in sensitive):
+                raise ValueError("Workspace patch contains a per-rollout credential")
+            atomic_write(args.output / "candidate.diff", patch.encode())
+            break
         print(json.dumps({"ok": result.ok, "reward": result.reward, "turns": result.n_turns,
                           "exception_type": result.exception_type}), flush=True)
         return

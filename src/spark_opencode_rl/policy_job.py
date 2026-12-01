@@ -10,11 +10,14 @@ import secrets
 import subprocess
 import tempfile
 import time
+from collections import Counter
 from contextlib import nullcontext
 from dataclasses import asdict
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .config import atomic_write, canonical_json
+from .data import digest_tree
 from .engine_http import PolicyEndpoint
 from .harbor_tasks import SMOKE_TASK
 from .model import REVISION, adapter_hash, load_policy, replay_logprobs
@@ -42,14 +45,17 @@ def collect(args, policy, endpoint: PolicyEndpoint, engine_url: str, row: dict, 
     sandbox_timeout = agent_timeout + 75
     record = {"episode_id": episode_id, "group_id": group_id, "task_id": row["id"],
               "policy": version, "seed": seed, "split": row.get("split", "train_smoke"),
-              "start_hash": row.get("environment_sha256", ""), "scored": False}
+              "start_hash": row.get("environment_sha256", ""), "scored": False,
+              "max_agent_seconds": agent_timeout, "sandbox_timeout_seconds": sandbox_timeout,
+              "schema_version": 1}
     for attempt in range(2):
+        record["attempt_started_utc"] = datetime.now(timezone.utc).isoformat()
         endpoint.begin(seed=seed, revision=version, token_budget=4096)
         with tempfile.TemporaryDirectory(prefix="spark-harbor-") as directory:
             work = Path(directory)
             env = dict(os.environ, SPARK_ENGINE_URL=engine_url, SPARK_ENGINE_KEY=endpoint.key,
                        SPARK_CAPTURE_ADMIN=secrets.token_urlsafe(32),
-                       SPARK_WORKSPACE_IMAGE=args.workspace_image)
+                       SPARK_WORKSPACE_IMAGE=args.workspace_image, SPARK_TURN_LIMIT=str(args.turn_limit))
             command = [
                 "/opt/venv-broker/bin/python", "-m", "spark_opencode_rl.broker", "modal-rollout",
                 "--input", str(args.tasks / row["id"]), "--output", str(work),
@@ -102,22 +108,34 @@ def collect(args, policy, endpoint: PolicyEndpoint, engine_url: str, row: dict, 
                         audits.append(stats)
                 if not valid_turns:
                     raise InvalidTrace("No action turn recovered")
+                emitted_tools = [tool for turn in capture["turns"] if turn["role"] == "agent"
+                                 and not turn["discarded"] for tool in turn["tool_calls"]]
+                tool_counts = Counter(tool.get("function", {}).get("name") or tool.get("name") or "unknown"
+                                      for tool in emitted_tools)
                 record.update({"scored": True, "action_turns": len(valid_turns), "parity": audits,
                                "elapsed_seconds": time.monotonic() - start,
+                               "attempt_finished_utc": datetime.now(timezone.utc).isoformat(),
+                               "finish_reason": "model_timeout" if timeout_model else "graded",
                                "capture_trace_source": capture.get("trace_source"),
                                "assistant_tool_calls": sum(t["n_tools"] for t in capture["turns"]
                                                            if not t["discarded"] and t["role"] == "agent"),
+                               "tool_names": dict(tool_counts),
+                               "engine_generation_seconds": sum(r.elapsed_seconds for r in endpoint.replies),
                                "behavior_input_tokens": sum(len(r.sample.prompt_ids) for r in endpoint.replies),
                                "behavior_output_tokens": sum(len(r.sample.output_ids) for r in endpoint.replies)})
                 capture["engine_calls"] = [
                     {"sample": asdict(reply.sample), "policy": reply.policy,
-                     "engine_call_id": reply.request_id} for reply in endpoint.replies
+                     "engine_call_id": reply.request_id, "generation_seconds": reply.elapsed_seconds}
+                    for reply in endpoint.replies
                 ]
                 atomic_write(args.output / "traces" / f"{episode_id}.json.gz",
                              gzip.compress(canonical_json(capture), mtime=0))
                 verifier = work / "verifier.json"
                 if verifier.exists():
                     atomic_write(args.output / "verifier" / f"{episode_id}.json", verifier.read_bytes())
+                patch = work / "candidate.diff"
+                if patch.exists():
+                    atomic_write(args.output / "patches" / f"{episode_id}.diff", patch.read_bytes())
                 append(args.output / "episodes.jsonl", record)
                 print(f"episode {episode_id} reward={record['reward']} actions={len(valid_turns)}",
                       flush=True)
@@ -170,18 +188,28 @@ def run(args) -> None:
     gpu = torch.cuda.get_device_properties(0)
     if "L40S" not in gpu.name or not torch.cuda.is_bf16_supported():
         raise ValueError("Expected one NVIDIA L40S with BF16")
+    if args.full_precision_bf16_reduction:
+        torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction = False
     policy, tokenizer = load_policy(args.model, "cuda", enable_lora=args.adapter is None)
     if args.adapter is not None:
         policy = PeftModel.from_pretrained(policy, args.adapter, is_trainable=args.stage == "train").eval()
     manifest = json.loads((args.tasks / "input_manifest.json").read_bytes())
     rows = [row for row in manifest["tasks"] if row["split"] == ("test" if args.stage == "eval" else "train")]
+    if args.stage == "train":
+        qualified = set(json.loads(args.qualified_tasks.read_bytes()))
+        rows = [row for row in rows if row["id"] in qualified]
+        if not rows or {row["id"] for row in rows} != qualified:
+            raise ValueError("Training selection conflicts with the frozen train split")
     lock = {"stage": args.stage, "gpu": gpu.name, "revision": REVISION,
             "workspace_image": args.workspace_image, "run_id": args.run_id,
             "cuda": torch.version.cuda, "torch": torch.__version__,
+            "max_context_tokens": 12288, "max_completion_tokens": args.turn_limit,
+            "bf16_reduced_precision_reduction": torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction,
             "trainable_parameters": sum(p.numel() for p in policy.parameters() if p.requires_grad),
             "total_parameters": sum(p.numel() for p in policy.parameters())}
     atomic_write(args.output / "manifest.json", canonical_json(lock))
-    endpoint = PolicyEndpoint(SparkChat(policy, tokenizer, revision="boot"), secrets.token_urlsafe(32))
+    endpoint = PolicyEndpoint(SparkChat(policy, tokenizer, revision="boot", turn_limit=args.turn_limit),
+                              secrets.token_urlsafe(32))
     if args.stage == "eval":
         with endpoint.listen() as engine_url:
             for index, row in enumerate(rows):
@@ -199,7 +227,12 @@ def run(args) -> None:
     trainer = EpisodeGRPO(policy, tokenizer, [row["id"] for row in rows], args.output)
     first_update = None
     if args.stage == "pilot":
-        rows = [{"id": SMOKE_TASK}, *rows]
+        smoke_hash = digest_tree(args.tasks / SMOKE_TASK / "environment")
+        rows = [{"id": SMOKE_TASK, "environment_sha256": smoke_hash}, *rows]
+        if args.pilot_task:
+            rows = [row for row in rows if row["id"] == args.pilot_task]
+            if not rows:
+                raise ValueError("Retry pilot task is outside the allowed train candidates")
     reference = Sample(prompt_ids(tokenizer, [{"role": "user", "content": "Say hello."}]),
                        (33,), (0.0,), "", "stop")
     start_version = 0
@@ -286,6 +319,10 @@ def main() -> None:
     parser.add_argument("--tasks", type=Path, required=True)
     parser.add_argument("--adapter", type=Path)
     parser.add_argument("--resume-state", type=Path)
+    parser.add_argument("--qualified-tasks", type=Path)
+    parser.add_argument("--full-precision-bf16-reduction", action="store_true")
+    parser.add_argument("--pilot-task")
+    parser.add_argument("--turn-limit", type=int, default=768, choices=(512, 768))
     args = parser.parse_args()
     args.deadline = time.monotonic() + args.seconds
     run(args)

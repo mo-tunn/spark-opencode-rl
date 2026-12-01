@@ -63,8 +63,23 @@ switch ($Action) {
         }
         if (!$Destination) { $Destination = "artifacts/$RunId" }
         if (Test-Path -LiteralPath $Destination) { throw 'Use a new destination for an integrity-checked fetch.' }
-        & $cli -m modal volume get $volume "/$RunId" $Destination
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        New-Item -ItemType Directory -Path $Destination | Out-Null
+        $inventory = Join-Path $Destination 'checksums.sha256'
+        & $cli -m modal volume get $volume "/$RunId/checksums.sha256" $inventory
+        if ($LASTEXITCODE -ne 0) { throw 'No final checksum inventory available.' }
+        foreach ($line in (Get-Content -LiteralPath $inventory)) {
+            if ($line -notmatch '^[0-9a-f]{64}  ([A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*)$') {
+                throw 'Unexpected artifact checksum entry.'
+            }
+            $part = $Matches[1]
+            if (($part -split '/') -contains '..' -or ($part -split '/') -contains '.') {
+                throw 'Invalid artifact path component.'
+            }
+            $local = Join-Path $Destination $part
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $local) | Out-Null
+            & $cli -m modal volume get $volume "/$RunId/$part" $local
+            if ($LASTEXITCODE -ne 0) { throw "Transfer failed for $part." }
+        }
         & $cli -m spark_opencode_rl verify-artifacts $Destination
     }
 }

@@ -112,6 +112,8 @@ class EpisodeGRPO:
             norm = float(torch.nn.utils.clip_grad_norm_(self.trainable, 1.0, error_if_nonfinite=True))
             if norm <= 0:
                 raise ValueError("Mixed rewards produced a zero adapter gradient")
+            if any(param.grad is not None for param in self.model.parameters() if not param.requires_grad):
+                raise ValueError("Frozen base parameter received a gradient")
             self.optimizer.step()
             self.step += 1
             after = adapter_hash(self.model)

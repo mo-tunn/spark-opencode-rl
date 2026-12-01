@@ -13,7 +13,7 @@ from pathlib import Path
 import modal
 
 from spark_opencode_rl.budget import Budget
-from spark_opencode_rl.config import atomic_write, canonical_json
+from spark_opencode_rl.config import atomic_write, canonical_json, hash_file
 from spark_opencode_rl.model import REVISION
 
 app = modal.App("spark-opencode-rl")
@@ -55,6 +55,7 @@ def check_launch(stage: str, seconds: int, credit: str, spent: str, prior: str) 
               retries=0, volumes={"/spark-runs": outputs, "/spark-model": weights})
 def stage_job(spec: dict) -> dict:
     from spark_opencode_rl.artifacts import create_checksums
+    from spark_opencode_rl.policy_job import append
 
     t0 = time.monotonic()
     run_id = spec["run_id"]
@@ -75,6 +76,15 @@ def stage_job(spec: dict) -> dict:
         command += ["--adapter", str(checkpoint_root / "adapter")]
         if spec["stage"] == "train":
             command += ["--resume-state", str(checkpoint_root / "training.pt")]
+    if spec.get("qualified_tasks"):
+        selection = root / "qualified_tasks.json"
+        atomic_write(selection, canonical_json(spec["qualified_tasks"]))
+        command += ["--qualified-tasks", str(selection)]
+    if spec.get("full_precision_bf16_reduction"):
+        command.append("--full-precision-bf16-reduction")
+    if spec.get("pilot_task"):
+        command += ["--pilot-task", spec["pilot_task"]]
+    command += ["--turn-limit", str(spec.get("turn_limit", 768))]
     outputs.commit()
     deadline = t0 + spec["seconds"] + 20
     status = {"run_id": run_id, "state": "failed"}
@@ -84,6 +94,17 @@ def stage_job(spec: dict) -> dict:
                 status["state"] = "running"
                 status["elapsed_seconds"] = time.monotonic() - t0
                 atomic_write(root / "state.json", canonical_json(status))
+                try:
+                    sample = subprocess.check_output([
+                        "nvidia-smi", "--query-gpu=utilization.gpu,memory.used,memory.total,power.draw,temperature.gpu",
+                        "--format=csv,noheader,nounits",
+                    ], text=True, timeout=3).strip().split(", ")
+                    gpu_fields = ("gpu_util_percent", "used_vram_mib", "total_vram_mib", "power_w", "temperature_c")
+                    values = {field: None if value.startswith("[") else float(value)
+                              for field, value in zip(gpu_fields, sample, strict=True)}
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    values = {"missing_reason": "nvidia-smi sampling unavailable"}
+                append(root / "telemetry_hardware.jsonl", values | {"elapsed_seconds": status["elapsed_seconds"]})
                 outputs.commit()
                 time.sleep(8)
             if worker.poll() is None:
@@ -112,21 +133,64 @@ def stage_job(spec: dict) -> dict:
 @app.local_entrypoint()
 def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
            committed_total: str = "0", committed_stage: str = "0", groups: int = 2,
-           checkpoint: str = ""):
+           checkpoint: str = "", pilot_proof: str = "", qualification: str = "",
+           full_precision_bf16_reduction: bool = False, pilot_task: str = "", turn_limit: int = 768):
     if not RUN_ID.fullmatch(run_id) or not run_id.startswith(STAGE + "-"):
         raise ValueError("Run ID must match the configured stage")
     if not re.fullmatch(r"im-[A-Za-z0-9]+", workspace_image) or groups < 1:
         raise ValueError("Expected a preflighted workspace image ID and positive group count")
+    if turn_limit not in (512, 768):
+        raise ValueError("Expected a qualified turn limit of 512 or 768")
     if checkpoint and not re.fullmatch(r"[a-z0-9-]+/checkpoints/\d{5}-\d{5}", checkpoint):
         raise ValueError("Checkpoint must point to a project run volume path")
     if STAGE == "eval" and not checkpoint:
         raise ValueError("Paired evaluation requires a real committed RL checkpoint")
+    if STAGE != "pilot":
+        if not pilot_proof:
+            raise ValueError("Main jobs require fetched pilot proof")
+        evidence = json.loads(Path(pilot_proof).read_bytes())
+        if not evidence.get("pilot_live_update_and_sync") or not evidence.get("separate_process_reload"):
+            raise ValueError("Pilot has not demonstrated the update, native sync and checkpoint reload")
+        if bool(evidence.get("full_precision_bf16_reduction")) != full_precision_bf16_reduction:
+            raise ValueError("Numerical reduction setting differs from the qualified pilot")
+        if evidence.get("turn_limit", 768) != turn_limit:
+            raise ValueError("Turn budget differs from the qualified pilot")
+    split_path = Path("data/split_manifest.json")
+    resolved = json.loads(split_path.read_bytes())
+    if pilot_task:
+        from spark_opencode_rl.harbor_tasks import SMOKE_TASK
+
+        if STAGE != "pilot" or pilot_task not in {SMOKE_TASK, *(row["id"] for row in resolved["tasks"]
+                                                          if row["split"] == "train")}:
+            raise ValueError("A pilot override must select a frozen training task")
+    qualified = []
+    if STAGE == "train":
+        if not qualification:
+            raise ValueError("Training requires verifier control qualification")
+        tested = json.loads(Path(qualification).read_bytes())
+        if tested["split_sha256"] != hash_file(split_path):
+            raise ValueError("Qualification belongs to a different frozen split")
+        accepted = {row["id"] for row in tested["records"]
+                    if row["accepted"] and row["rewards"] == {"untouched": 0, "oracle": 1, "wrong": 0}}
+        qualified = [row["id"] for row in resolved["tasks"]
+                     if row["split"] == "train" and row["id"] in accepted]
+        if not qualified:
+            raise ValueError("No training task passed all verifier controls")
     available = check_launch(STAGE, seconds, credit, committed_total, committed_stage)
     if seconds < 180 or seconds + 45 > HARD_TIMEOUT or HARD_TIMEOUT > available:
         raise ValueError(f"Execution/worker timeout exceeds budget. Maximum hard timeout {available} s")
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], text=True).strip())
     spec = {"run_id": run_id, "stage": STAGE, "workspace_image": workspace_image,
             "seconds": seconds, "hard_timeout": HARD_TIMEOUT, "groups": groups,
             "checkpoint": checkpoint, "credit_source": "operator-attestation",
+            "git_revision": revision, "git_dirty": dirty,
+            "split_sha256": hash_file(split_path), "lock_sha256": hash_file(Path("uv.lock")),
+            "config_sha256": hash_file(Path("configs/experiment.toml")),
+            "qualified_tasks": qualified,
+            "full_precision_bf16_reduction": full_precision_bf16_reduction,
+            "pilot_task": pilot_task,
+            "turn_limit": turn_limit,
             "available_credit_usd": credit, "hourly_upper_bound_usd": "3.5",
             "committed_total_usd": committed_total, "committed_stage_usd": committed_stage}
     print("Spark launch " + json.dumps(spec, sort_keys=True), flush=True)

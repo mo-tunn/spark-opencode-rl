@@ -7,6 +7,7 @@ import hashlib
 import json
 import re
 import threading
+import time
 from dataclasses import dataclass
 
 from .model import Sample, prompt_ids, sample
@@ -77,6 +78,7 @@ class EngineReply:
     policy: str
     request_id: str
     response: dict
+    elapsed_seconds: float
 
 
 class SparkChat:
@@ -115,9 +117,11 @@ class SparkChat:
             f"{self.revision}:{seed}:{call_index}".encode()
         ).hexdigest()[:20]
         with self.lock:
+            started = time.monotonic()
             generated = sample(self.policy, self.tokenizer, prompt, seed=call_seed,
                                max_new_tokens=min(maximum, self.turn_limit),
                                context_limit=self.context_limit)
+            elapsed = time.monotonic() - started
         message = format_reply(generated.text, tools, request_id)
         finish = "tool_calls" if message.get("tool_calls") and generated.stop == "stop" else generated.stop
         output = {"index": 0, "message": message, "finish_reason": finish, "logprobs": None}
@@ -136,4 +140,4 @@ class SparkChat:
         }
         if request.get("return_token_ids"):
             response["prompt_token_ids"] = list(prompt)
-        return EngineReply(generated, self.revision, request_id, response)
+        return EngineReply(generated, self.revision, request_id, response, elapsed)
