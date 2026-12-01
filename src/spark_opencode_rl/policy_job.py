@@ -230,9 +230,8 @@ def run(args) -> None:
         smoke_hash = digest_tree(args.tasks / SMOKE_TASK / "environment")
         rows = [{"id": SMOKE_TASK, "environment_sha256": smoke_hash}, *rows]
         if args.pilot_task:
-            rows = [row for row in rows if row["id"] == args.pilot_task]
-            if not rows:
-                raise ValueError("Retry pilot task is outside the allowed train candidates")
+            candidates = {row["id"]: row for row in rows}
+            rows = [candidates[task_id] for task_id in args.pilot_task.split(",")]
     reference = Sample(prompt_ids(tokenizer, [{"role": "user", "content": "Say hello."}]),
                        (33,), (0.0,), "", "stop")
     start_version = 0

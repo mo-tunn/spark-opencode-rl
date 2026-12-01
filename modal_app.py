@@ -163,8 +163,9 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
     if pilot_task:
         from spark_opencode_rl.harbor_tasks import SMOKE_TASK
 
-        if STAGE != "pilot" or pilot_task not in {SMOKE_TASK, *(row["id"] for row in resolved["tasks"]
-                                                          if row["split"] == "train")}:
+        candidates = {SMOKE_TASK, *(row["id"] for row in resolved["tasks"] if row["split"] == "train")}
+        requested = pilot_task.split(",")
+        if STAGE != "pilot" or len(set(requested)) != len(requested) or set(requested) - candidates:
             raise ValueError("A pilot override must select a frozen training task")
     qualified = []
     if STAGE == "train":
