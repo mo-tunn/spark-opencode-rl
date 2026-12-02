@@ -52,3 +52,11 @@ python -m modal volume get <volume-name> <remote-path> <local-path>
 ```
 
 Persist the exact project app ID with the run manifest before monitoring. Never infer the target from any preexisting workspace application. Persistent checkpoints need a committed volume and local checksum reconciliation. PowerShell `scripts/modal-ops.ps1 -Action fetch -RunId <run-id>` fetches the final checksum inventory and downloads each named file, avoiding folder-transfer issues on Windows. `-ResumeFetch` verifies existing files and retrieves missing or damaged ones. Resume of training requires matching model, adapter, optimizer, RNG, data and run state. Only claim resume after a fresh process reload verifies the checkpoint.
+
+The main run and held-out evaluation are sequential. After an authenticated launch and the remote manifest fetch, the local controller monitors the exact training app, confirms GPU teardown, and verifies the final training checkpoint in a fresh process. It then checks usage and commitments before spending the held-out budget. `-CheckOnly` validates the exact run and app without launching a paid stage.
+
+```powershell
+./scripts/complete-modal-experiment.ps1 -TrainingRun train-20261202a -TrainingApp ap-lF3Uf9SG0zJnraB5iKnczt -EvalRun eval-20261202a -CheckOnly
+```
+
+Run the controller once without `-CheckOnly` to complete the experiment. A failed check stops before evaluation and leaves the local launch log and fetched evidence for review. An existing evaluation launch directory prevents accidental duplicate launches. If the controller is interrupted after evaluation starts, continue with the exact app ID in the evaluation CLI log.

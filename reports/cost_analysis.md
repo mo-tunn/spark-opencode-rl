@@ -4,7 +4,7 @@
 |---|---:|---|
 | Local preparation and smoke | 0 | Device only |
 | Pilot and CPU preparation | 3 | CPU workspace and cache preparation, sequential single-L40S attempts finished |
-| Training | 20 | Planned upper bound 7.4542 pending separate pilot reload |
+| Training | 20 | Running with a 7.4542 planning upper bound |
 | Paired evaluation and required export | 4 | Planned upper bound 3.9542 pending actual training artifact |
 | Reserve | 3 | Reserved |
 

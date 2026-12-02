@@ -11,6 +11,7 @@ from pathlib import Path
 
 from spark_opencode_rl.artifacts import verify_checksums
 from spark_opencode_rl.config import atomic_write, canonical_json, hash_file
+from spark_opencode_rl.episode_metrics import assistant_tool_counts
 from spark_opencode_rl.traces import Episode, PromptFork, Turn, check_group, prefix_rollout
 
 
@@ -60,6 +61,7 @@ def replay_episode(run: Path, row: dict) -> tuple[Episode, dict]:
     verifier = run / "verifier" / f"{episode_id}.json"
     if verifier.is_file() and json.loads(verifier.read_bytes())["reward"] != row["reward"]:
         raise ValueError(f"Independent verifier reward differs for {episode_id}")
+    tool_counts = assistant_tool_counts(capture)
     return ep, {
         "episode_id": episode_id, "group_id": row["group_id"], "task_id": row["task_id"],
         "policy": row["policy"], "reward": row["reward"], "seed": row["seed"],
@@ -69,6 +71,7 @@ def replay_episode(run: Path, row: dict) -> tuple[Episode, dict]:
         "mae_max": max((item["mae"] for item in parity), default=None),
         "token_logprob_abs_error_max": max((item["max_error"] for item in parity), default=None),
         "verifier_sha256": hash_file(verifier) if verifier.is_file() else None,
+        "assistant_tool_calls": sum(tool_counts.values()), "assistant_tool_names": tool_counts,
     }
 
 

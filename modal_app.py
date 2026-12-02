@@ -73,6 +73,8 @@ def stage_job(spec: dict) -> dict:
     ]
     if spec.get("checkpoint"):
         checkpoint_root = Path("/spark-runs") / spec["checkpoint"]
+        if spec["stage"] == "eval" and hash_file(checkpoint_root / "adapter" / "adapter_model.safetensors") != spec["adapter_file_sha256"]:
+            raise ValueError("Remote evaluation adapter differs from the locally reloaded checkpoint")
         command += ["--adapter", str(checkpoint_root / "adapter")]
         if spec["stage"] == "train":
             command += ["--resume-state", str(checkpoint_root / "training.pt")]
@@ -137,7 +139,8 @@ def stage_job(spec: dict) -> dict:
 def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
            committed_total: str = "0", committed_stage: str = "0", groups: int = 2,
            checkpoint: str = "", pilot_proof: str = "", qualification: str = "",
-           full_precision_bf16_reduction: bool = False, pilot_task: str = "", turn_limit: int = 768):
+           full_precision_bf16_reduction: bool = False, pilot_task: str = "", turn_limit: int = 768,
+           checkpoint_proof: str = ""):
     if not RUN_ID.fullmatch(run_id) or not run_id.startswith(STAGE + "-"):
         raise ValueError("Run ID must match the configured stage")
     if not re.fullmatch(r"im-[A-Za-z0-9]+", workspace_image) or groups < 1:
@@ -163,6 +166,21 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
         proof_sha256 = hash_file(Path(pilot_proof))
     split_path = Path("data/split_manifest.json")
     resolved = json.loads(split_path.read_bytes())
+    checkpoint_proof_sha256 = None
+    adapter_file_sha256 = None
+    if STAGE == "eval":
+        if not checkpoint_proof:
+            raise ValueError("Evaluation requires a separately reloaded training checkpoint")
+        proof_path = Path(checkpoint_proof)
+        final = json.loads(proof_path.read_bytes())
+        if (final.get("checkpoint_path") != checkpoint or final.get("producer_stage") != "train"
+                or final.get("base_revision") != REVISION
+                or not final.get("separate_process_reload") or not final.get("optimizer_loaded_on_cpu")
+                or final.get("optimizer_step", 0) < 1 or final.get("split_sha256") != hash_file(split_path)
+                or not re.fullmatch(r"[0-9a-f]{64}", final.get("adapter_file_sha256", ""))):
+            raise ValueError("The checkpoint reload evidence does not match the frozen evaluation")
+        checkpoint_proof_sha256 = hash_file(proof_path)
+        adapter_file_sha256 = final["adapter_file_sha256"]
     if pilot_task:
         from spark_opencode_rl.harbor_tasks import SMOKE_TASK
 
@@ -198,6 +216,8 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
             "qualified_tasks": qualified,
             "pilot_proof_sha256": proof_sha256,
             "qualification_sha256": qualification_sha256,
+            "checkpoint_proof_sha256": checkpoint_proof_sha256,
+            "adapter_file_sha256": adapter_file_sha256,
             "full_precision_bf16_reduction": full_precision_bf16_reduction,
             "pilot_task": pilot_task,
             "turn_limit": turn_limit,

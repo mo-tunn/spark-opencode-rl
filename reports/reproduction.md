@@ -57,3 +57,10 @@ $observedUtc=(Get-Date).ToUniversalTime().ToString('o')
 python -m modal billing report --start 2026-12-01 --resolution h --json | Set-Content -Encoding utf8 .cache/modal-billing.json
 python scripts/report-modal-billing.py .cache/modal-billing.json --observed-at $observedUtc
 ```
+
+After evaluation has ended and the exact app is idle, use `scripts/report-paired.py` on its sealed directory. It verifies the frozen split and 180 s common arm cap, computes the common subset, and counts tool calls from the raw OpenEnv captures. The following chart is generated only if paired scores are present.
+
+```powershell
+python scripts/report-paired.py artifacts/<eval-run-id>
+uv run --locked --no-default-groups --with matplotlib==3.10.8 python scripts/plot-paired.py
+```

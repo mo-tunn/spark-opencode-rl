@@ -10,7 +10,6 @@ import secrets
 import subprocess
 import tempfile
 import time
-from collections import Counter
 from contextlib import nullcontext
 from dataclasses import asdict
 from datetime import datetime, timezone
@@ -19,6 +18,7 @@ from pathlib import Path
 from .config import atomic_write, canonical_json
 from .data import digest_tree
 from .engine_http import PolicyEndpoint
+from .episode_metrics import assistant_tool_counts
 from .harbor_tasks import SMOKE_TASK
 from .model import REVISION, adapter_hash, load_policy, replay_logprobs
 from .provider import SparkChat
@@ -110,18 +110,14 @@ def collect(args, policy, endpoint: PolicyEndpoint, engine_url: str, row: dict, 
                         audits.append(stats)
                 if not valid_turns:
                     raise InvalidTrace("No action turn recovered")
-                emitted_tools = [tool for turn in capture["turns"] if turn["role"] == "agent"
-                                 and not turn["discarded"] for tool in turn["tool_calls"]]
-                tool_counts = Counter(tool.get("function", {}).get("name") or tool.get("name") or "unknown"
-                                      for tool in emitted_tools)
+                tool_counts = assistant_tool_counts(capture)
                 record.update({"scored": True, "action_turns": len(valid_turns), "parity": audits,
                                "elapsed_seconds": time.monotonic() - start,
                                "attempt_finished_utc": datetime.now(timezone.utc).isoformat(),
                                "finish_reason": "model_timeout" if timeout_model else "graded",
                                "capture_trace_source": capture.get("trace_source"),
-                               "assistant_tool_calls": sum(t["n_tools"] for t in capture["turns"]
-                                                           if not t["discarded"] and t["role"] == "agent"),
-                               "tool_names": dict(tool_counts),
+                               "assistant_tool_calls": sum(tool_counts.values()),
+                               "tool_names": tool_counts,
                                "engine_generation_seconds": sum(r.elapsed_seconds for r in endpoint.replies),
                                "behavior_input_tokens": sum(len(r.sample.prompt_ids) for r in endpoint.replies),
                                "behavior_output_tokens": sum(len(r.sample.output_ids) for r in endpoint.replies)})
@@ -195,7 +191,11 @@ def run(args) -> None:
         torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction = False
     policy, tokenizer = load_policy(args.model, "cuda", enable_lora=args.adapter is None)
     if args.adapter is not None:
-        policy = PeftModel.from_pretrained(policy, args.adapter, is_trainable=args.stage == "train").eval()
+        policy = PeftModel.from_pretrained(policy, args.adapter, is_trainable=args.stage == "train",
+                                           autocast_adapter_dtype=args.stage == "train").eval()
+    adapter_dtypes = {param.dtype for name, param in policy.named_parameters() if ".lora_" in name}
+    if args.stage == "eval" and adapter_dtypes != {torch.bfloat16}:
+        raise ValueError("The loaded evaluation adapter must use BF16 parameter tensors")
     manifest = json.loads((args.tasks / "input_manifest.json").read_bytes())
     rows = [row for row in manifest["tasks"] if row["split"] == ("test" if args.stage == "eval" else "train")]
     if args.stage == "train":
@@ -208,6 +208,7 @@ def run(args) -> None:
             "cuda": torch.version.cuda, "torch": torch.__version__,
             "max_context_tokens": 12288, "max_completion_tokens": args.turn_limit,
             "bf16_reduced_precision_reduction": torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction,
+            "lora_tensor_dtypes": sorted(str(dtype) for dtype in adapter_dtypes),
             "trainable_parameters": sum(p.numel() for p in policy.parameters() if p.requires_grad),
             "total_parameters": sum(p.numel() for p in policy.parameters())}
     atomic_write(args.output / "manifest.json", canonical_json(lock))

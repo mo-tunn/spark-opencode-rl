@@ -2,13 +2,13 @@
 
 ## Özet
 
-Bu çalışma, Spark X2.6 1.7B modelinin aynı OpenCode uygulamasında GRPO ve LoRA ile eğitimden sonra daha çok yazılım görevini çözüp çözmediğini ölçmek için bir deney düzeni kurdu. Sabitlenmiş model ve yazılım sürümleriyle, resmi OpenCode’un araç döngüsü yerel ve yalıtılmış bir çalışma alanında yürütüldü. İlk 8K bağlamlı Q4_K_M denemesi doğru yama üretti ve bağımsız doğrulayıcıdan 1.0 aldı. Sunucu son çağrıda kırpma kaydetti. 12K bağlamlı ve bağlam kaydırması kapalı iki denemede doğrulayıcı ödülü 0.0 oldu. Kontrollerde başlangıç kodu ve yanlış yama reddedildi, oracle çözümü kabul edildi. Aynı modelin BF16 tabanı ile GRPO LoRA uyarlaması arasında eşli sonuç ölçülmedi. Çalışma, yazılım ve doğrulayıcı bağlantısına ilişkin kanıt sunuyor. Eğitimin başarı oranına etkisi belirsiz.
+Bu çalışma, Spark X2.6 1.7B modelinin resmi OpenCode araç döngüsünde çevrimiçi GRPO ve LoRA ile eğitilmesini inceliyor. Tek L40S üzerindeki son BF16 pilotta iki tam grup oluştu. Karma ödül alan gruptan bir gerçek optimizer adımı üretildi; ardından bir OpenCode bölümü değişen politikayı kullandı. Adaptör, ayrı süreçte yüklenerek doğrulandı. Yerel GGUF deneyleri araç ve doğrulayıcı bağlantısını destekliyor. Sabit test görevlerindeki eşli değerlendirme ana eğitim tamamlanana kadar bekliyor; politika iyileşmesi henüz ölçülmedi.
 
 **Anahtar kelimeler** OpenCode, Spark X2.6, GRPO, LoRA, doğrulanabilir ödül, araç kullanımı.
 
 ## Abstract
 
-We prepared a study of online grouped reinforcement learning for the post-trained Spark X2.6 1.7B policy in the official OpenCode CLI. An isolated local Q4_K_M rollout produced a correct patch under an 8K context cap, with a truncation recorded on the final request. Two 12K rollouts with context shifting disabled produced no passing patch. Separate verifier controls accepted the oracle and rejected the untouched and deliberately incorrect candidates. The BF16 base-versus-adapter comparison and online GRPO run were not performed. The evidence verifies local harness and verifier wiring on one task and leaves the learning effect unresolved.
+We study online grouped reinforcement learning for the post-trained Spark X2.6 1.7B policy in the official OpenCode CLI. On one L40S, the final pilot collected two groups of four native BF16 episodes and performed one genuine GRPO LoRA update from the mixed-reward group. A subsequent scored OpenCode episode used the changed adapter, and a separate process verified the on-disk checkpoint. Independent controls accepted the oracle and rejected untouched and deliberately incorrect workspaces. Main training is under way. The matched holdout comparison has not been measured, so the effect on completion rate remains unresolved.
 
 ## 1. Araştırma sorusu
 
@@ -47,7 +47,8 @@ Ayrı CPU kontrolünde gerçek BF16 ağırlıklar ve tokenizer kullanıldı. İk
 | Orijinal BF16 pass@1 | Ölçülmedi |
 | RL LoRA BF16 pass@1 | Ölçülmedi |
 | Eşli fark, %95 güven aralığı ve McNemar | Ölçülmedi |
-| Gerçek GRPO güncellemesi, karma ödül grubu ve GPU tepe belleği | Ölçülmedi |
+| Pilot optimizer adımı ve karma ödül grubu | 1 adım, 1 karma grup |
+| Pilot GPU tepe belleği | 42.515 MiB, örneklenen NVML |
 
 İki kolda aynı görev kimlikleri ve tohum türetimi kullanılacak. Planlanan analiz eşli başarı tablosunu, yüzde puan farkını, görev düzeyinde eşli bootstrap güven aralığını ve tam McNemar testini içerir. Ortak puanlanmış görev sayısı daima gösterilecek. Bir tohum ve küçük görev kümesi genel kodlama kapasitesiyle ilgili geniş bir sonuç vermez. [Ön analiz protokolü](../docs/experiment_protocol.md)
 
@@ -55,10 +56,24 @@ Ayrı CPU kontrolünde gerçek BF16 ağırlıklar ve tokenizer kullanıldı. İk
 
 Spark’ın resmi Transformers 4.57.1 sürümü ile seçilen OpenEnv sürümü aynı Hugging Face Hub bağımlılığıyla çözülemedi. Bu nedenle politika ile capture ortamları ayrı kilitlendi. Spark uzak model kodu SDPA isteğini reddetti ve eager attention kullandı. Transformers’ın Spark model varsayılanlarından top-p değerini 0.95 alması, tam dağılım örneklemesi için açıkça kapatıldı. L40S üzerinde uzun bağlamın geriye yayılım maliyeti ölçülmedi. [Uyumluluk matrisi](../docs/compatibility_matrix.md)
 
-Modal CLI kimliği ve çalışma alanı erişimi doğrulandı. Kullanıcı 30 USD kullanılabilir kredi bildirdi. Tarayıcı erişimi çalışmadığı için bakiye kullanıcı teyidi olarak kayda geçti. 3 USD pilot, 20 USD eğitim ve 4 USD eşli değerlendirme sınırlarının yanında 3 USD rezerv öngörüldü. Pilotlar tek L40S ile ve birbirini izleyerek yürütüldü. [Maliyet modeli](../docs/cost_model.md) · [CLI deneme günlüğü](modal/operations.json)
+Modal CLI kimliği ve çalışma alanı erişimi doğrulandı. Kullanıcı 30 USD kullanılabilir kredi bildirdi. CLI saatlik kesinleşen kullanımı sunuyor; güncel bakiye CLI’dan alınamadı. 3 USD pilot, 20 USD eğitim ve 4 USD eşli değerlendirme sınırlarının yanında 3 USD rezerv ayrıldı. Pilotlar tek L40S ile sırayla yürütüldü. [Maliyet modeli](../docs/cost_model.md) · [CLI deneme günlüğü](modal/operations.json)
 
 İlk doğrulanmış BF16 bölüm altı eylem turu ve 1.527 etkin aksiyon tokenı taşıdı, doğrulayıcı ödülü 0.0 oldu. Başka bir örnekte 768 tokenlık eylem turunun en büyük log olasılığı farkı yaklaşık 0.2290 çıktı ve bölüm önceden belirlenmiş 0.22 eşiği nedeniyle reddedildi. Aynı tohumla yeniden deneme aynı sayı verdi. Sonraki pilot CUDA’nın indirgenmiş hassasiyetli BF16 ara toplamasını kapattı ve tur sınırını 512 token yaptı. Eşikler sabit tutuldu. Bu ayarla bir eğitim görevinde testleri geçen gerçek BF16 bölümleri kaydedildi. [Pilot verileri](modal/summary.json)
 
-## 7. Sonuç
+## 7. L40S pilotunun bulguları
 
-Bir küçük görevde resmi OpenCode, yalıtılmış çalışma alanında Spark GGUF’la gerçek araç çağrıları ve başarılı bir yama üretti. Tam bağlamlı koşulun başarısız örneği, tek başarılı koşuyla kapasite sonucu çıkarmanın sakıncasını gösterdi. BF16 eğitim izi, politika güncellemesi ve eşli test koşusu olmadan GRPO hipotezi hakkında karar **INCONCLUSIVE**. Bir sonraki bilimsel kapı, bağımsız verifier eşliğinde gerçek BF16 çok turlu OpenCode örneklerinin ve politika sürümünün doğrulanmasıdır. [Uygulama kanıtları](implementation_report.md) · [Yeniden üretim](reproduction.md)
+Son pilot 666,27 işlev saniyesinde sekiz grup bölümü ve bir sonraki politika bölümünü doğruladı. Wordle örneğinde ödüller `[0,0,0,0]` olduğundan göreli avantajlar sıfırdı. Sensör kalibrasyonunda `[0,1,1,1]` ödülleri yaklaşık `[-1,4997; 0,4999; 0,4999; 0,4999]` avantajlarını verdi. Yirmi dokuz eylem satırının işlendiği geri yayılım ve güncelleme 89,30 s sürdü. Gradyan normu 0,73314; kayıp 0,00092656 oldu. Kayıp tek grubun ölçümüdür. Bu sayıdan yakınsama eğrisi çıkarılamaz.
+
+Adaptör parametrelerinin hash’i değişti ve sabit GPU probunun log olasılığı −17,27332’den −17,23982’ye geçti. Yeni sürüm bir sonraki gerçek bölümde kayda girdi; bölümün ödülü 0,0’dı. Ayrı işlemde adaptör ve AdamW durumu tekrar yüklendi; hash ve mühürlü iz eşleşti. Son pilotta doğrulanmış 58 eylem turunda 5.678 eylem tokenı vardı. Tur başına en yüksek ortalama mutlak log olasılığı hatası 0,02070, token düzeyinde gözlenen en büyük fark 0,20990 oldu. İkisi de önceden belirlenen sınırlar içindeydi. [Kayıt denetimi](modal/trace_audit.json) · [Checkpoint doğrulaması](modal/pilot-f-reload.json)
+
+![Tek L40S pilotlarında ölçülen GPU kullanımı ve bellek](figures/modal-hardware.png)
+
+Şekil 2. Göreli çalışma süresine göre örneklenen GPU kullanımı, NVML VRAM ve güç. En yüksek VRAM değeri 42.515 MiB. PyTorch’un aynı koşuda bildirdiği tepe tahsis yaklaşık 11,61 GiB; iki ölçüm farklı bellek kapsamlarını içeriyor.
+
+![Pilot denemelerinde bölüm ödülleri ve süreleri](figures/modal-pilot-episodes.png)
+
+Şekil 3. Puanlanmış bölümlerde ödül, birikimli başarı ve süre. Gruptan elenen izler grafiğin dışında ve denetim tablosunda yer alıyor. Görevler farklı olduğu için eğilimler bir tedavi etkisi olarak yorumlanamaz.
+
+## 8. Tartışma ve sonuç
+
+Pilot, dört gerçek OpenCode bölümü ve bağımsız doğrulayıcı ödülleriyle tek L40S üzerinde politika güncellenebildiğini gösterdi. Beş mühürlü pilotta 30 denemenin 16’sı puanlandı; yalnızca üç grup tam ve bir grup karma ödüllüydü. Tekrarlanan log olasılığı uyumsuzlukları ve eşit ödül grupları, pilotun öğrenmeye ve ölçüme ayırabildiği örnek sayısını azalttı. Puanlanabilirliğin görev ve bağlam uzunluğuyla ilişkili olması olasıdır; gözlem örneklemi bunu ayrıştırmaya yetmez. Ana koşu ve eşli test sonuçlanana kadar başarı hipotezi **INCONCLUSIVE**. [Uygulama kanıtları](implementation_report.md) · [Yeniden üretim](reproduction.md)

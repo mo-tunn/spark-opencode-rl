@@ -138,6 +138,18 @@ def test_artifact_inventory_uses_case_sensitive_posix_order(tmp_path):
     assert names == ["checkpoint/adapter/README.md", "checkpoint/adapter/adapter_config.json"]
 
 
+def test_assistant_tool_count_uses_emitted_calls_and_ignores_catalog_size():
+    from spark_opencode_rl.episode_metrics import assistant_tool_counts
+
+    calls = [{"name": "read"}, {"function": {"name": "bash"}}]
+    assert assistant_tool_counts({"turns": [
+        {"role": "agent", "discarded": False, "n_tools": 7, "tool_calls": calls},
+        {"role": "agent", "discarded": True, "n_tools": 7, "tool_calls": calls},
+        {"role": "auxiliary", "discarded": False, "n_tools": 7, "tool_calls": calls},
+        {"role": "agent", "discarded": False, "n_tools": 7, "tool_calls": []},
+    ]}) == {"bash": 1, "read": 1}
+
+
 def test_forked_turn_rows_use_one_quarter_weight_per_episode(episode):
     fork = replace(episode.turns[-1], prompt=(4, 5, 99, 7, 8, 9))
     varied = replace(episode, turns=(episode.turns[0], fork))

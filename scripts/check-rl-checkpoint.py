@@ -23,8 +23,10 @@ def main() -> None:
     args = parser.parse_args()
     run = args.checkpoint.parent.parent
     verify_checksums(run)
+    launch = json.loads((run / "launch.json").read_bytes())
     saved = json.loads((args.checkpoint / "manifest.json").read_bytes())
-    if saved["base_revision"] != REVISION or saved["optimizer_step"] < 1:
+    if (saved["base_revision"] != REVISION or saved["optimizer_step"] < 1
+            or saved["run_id"] != launch["run_id"] or launch["stage"] not in ("pilot", "train")):
         raise ValueError("Checkpoint does not identify the pinned base and a true update")
     rng = torch.load(args.checkpoint / "training.pt", map_location="cpu", weights_only=True)
     if rng["optimizer_step"] != saved["optimizer_step"] or not rng["optimizer"]["state"]:
@@ -57,6 +59,8 @@ def main() -> None:
               "cuda_rng_state_present": True, "base_probe_logprob_cpu": base_probe,
               "adapter_probe_logprob_cpu": tuned_probe,
               "adapter_sha256": reloaded_hash, "policy": saved["policy"],
+              "producer_stage": launch["stage"], "split_sha256": launch["split_sha256"],
+              "checkpoint_path": f"{saved['run_id']}/{args.checkpoint.relative_to(run).as_posix()}",
               "adapter_file_sha256": hash_file(args.checkpoint / "adapter" / "adapter_model.safetensors"),
               "training_state_sha256": hash_file(args.checkpoint / "training.pt")}
     if args.pilot_result:
@@ -94,7 +98,6 @@ def main() -> None:
         record["pilot_live_update_and_sync"] = True
         record["next_native_episode"] = episode_id
         record["next_native_trace_sha256"] = hash_file(next_trace)
-        launch = json.loads((run / "launch.json").read_bytes())
         record["full_precision_bf16_reduction"] = bool(launch.get("full_precision_bf16_reduction"))
         record["turn_limit"] = int(launch.get("turn_limit", 768))
     atomic_write(args.output, canonical_json(record))

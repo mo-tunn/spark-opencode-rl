@@ -13,7 +13,8 @@
     {"id": "ap-TL48ohzt6HU2qPjUM15IMA", "kind": "pilot c", "outcome": "live BF16 exact tokens observed, repeatable log probability mismatch above fixed threshold, confirmed stopped"},
     {"id": "ap-FgsaRJfE3kKroiYRS5icfQ", "kind": "pilot d", "outcome": "two parity-qualified reward-1 episodes; fixed-port bind failures prevented a complete group"},
     {"id": "ap-EW5GEp60Kizm2see7tcFma", "kind": "pilot e", "outcome": "OS-selected capture port supported one valid tied group; next task failed replay parity; no update"},
-    {"id": "ap-I6RC4t23M1PvezisFicw9i", "run_id": "pilot-20261202f", "kind": "pilot f", "outcome": "finished two complete groups, one actual optimizer step and one successful native policy identity check"}
+    {"id": "ap-I6RC4t23M1PvezisFicw9i", "run_id": "pilot-20261202f", "kind": "pilot f", "outcome": "finished two complete groups, one actual optimizer step and one successful native policy identity check"},
+    {"id": "ap-lF3Uf9SG0zJnraB5iKnczt", "run_id": "train-20261202a", "kind": "main training", "outcome": "active; 7290 s hard timeout and at most one L40S"}
   ],
   "sandbox_apps_stopped": ["ap-OfmyofMdPT8P6WlEIUzjGw", "ap-oEjlKQrRh98h03yCdt3zC8", "ap-BYcWaJ2DSAwWN0JyuYcrVg", "ap-YdGnUIHY2INjUCL314eQgK", "ap-x0ftU7fMSTk2LQXKUURUlT"]
 }
