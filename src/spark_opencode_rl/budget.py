@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 
-STAGE_LIMITS = {"pilot": Decimal(3), "train": Decimal(9), "eval": Decimal(15)}
+STAGE_LIMITS = {"pilot": Decimal("1.35"), "train": Decimal("20.86"), "eval": Decimal("4.79")}
 RESERVE = Decimal(3)
 AUTOMATION_LIMIT = Decimal(27)
 

@@ -13,9 +13,19 @@ GROUP_SIZE = 4
 Collector = Callable[[str, str, str, tuple[int, ...]], tuple[Episode, ...]]
 
 
-def group_seeds(seed: int, group: str) -> tuple[int, ...]:
+def group_seeds(seed: int, group: str, *, count: int = GROUP_SIZE) -> tuple[int, ...]:
     return tuple(int.from_bytes(hashlib.sha256(f"{seed}:{group}:{i}".encode()).digest()[:8], "big")
-                 for i in range(GROUP_SIZE))
+                 for i in range(count))
+
+
+def scheduled_group_seeds(stage: str, group: str, task: str, run_id: str,
+                          replacement_seeds: int = 0) -> tuple[int, ...]:
+    if not 0 <= replacement_seeds <= 2:
+        raise ValueError("Expected zero to two bounded replacement seeds")
+    key = f"{stage}:{group}:{task}"
+    if replacement_seeds:
+        key = f"{key}:{run_id}"
+    return group_seeds(20261201, key, count=GROUP_SIZE + replacement_seeds)
 
 
 def rollout_rows(

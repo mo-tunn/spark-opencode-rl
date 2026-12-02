@@ -6,7 +6,7 @@ import math
 import re
 from collections.abc import Sequence
 
-from .train import group_seeds
+from .train import GROUP_SIZE, scheduled_group_seeds
 
 
 def checkpoint_lineage(saved: dict, launch: dict, terminal: dict, steps: Sequence[dict],
@@ -15,6 +15,8 @@ def checkpoint_lineage(saved: dict, launch: dict, terminal: dict, steps: Sequenc
     if stage not in ("pilot", "train") or saved["run_id"] != launch["run_id"]:
         raise ValueError("Checkpoint run identity differs from the update source")
     selected = saved["optimizer_step"]
+    resume = launch.get("resume")
+    replacements = launch.get("replacement_seeds", 0)
     group_records = {row["group_id"]: row for row in groups if row.get("updated")}
     if len(group_records) != len(steps):
         raise ValueError("Optimizer steps and updated groups differ in count")
@@ -31,6 +33,8 @@ def checkpoint_lineage(saved: dict, launch: dict, terminal: dict, steps: Sequenc
                 or not all(re.fullmatch(r"[0-9a-f]{64}", h) for h in (before, after))
                 or not math.isfinite(step["loss"]) or not 0 < step["gradient_norm"] < math.inf
                 or (index == 0 and not launch.get("checkpoint") and n != 1)
+                or (index == 0 and resume and (n != resume["optimizer_step"] + 1
+                    or before != resume["adapter_sha256"] or int(group_number[1]) < launch["start_group_index"]))
                 or (index > 0 and (n != steps[index - 1]["optimizer_step"] + 1 or before != prior_after))
                 or group_records.get(group) != step):
             raise ValueError(f"Broken optimizer or adapter lineage at {group}")
@@ -45,10 +49,15 @@ def checkpoint_lineage(saved: dict, launch: dict, terminal: dict, steps: Sequenc
             raise ValueError(f"Optimizer step {n} used episodes outside the training split")
         task = next(iter(tasks))
         rewards = [row["reward"] for row in scored]
+        seeds = scheduled_group_seeds(stage, group, task, launch["run_id"], replacements)
+        positions = {f"{group}-{i}": seed for i, seed in enumerate(seeds)}
+        accepted_ids = {row["episode_id"] for row in scored}
+        expected_ids = [episode for episode in positions if episode in accepted_ids]
         if (rewards != step["rewards"] or set(rewards) != {0, 1}
                 or {row["policy"] for row in scored} != {step["policy_version"]}
-                or tuple(row["seed"] for row in scored) != group_seeds(20261201, f"{stage}:{group}:{task}")
-                or [row["episode_id"] for row in scored] != [f"{group}-{i}" for i in range(4)]
+                or len(expected_ids) != GROUP_SIZE
+                or [row["episode_id"] for row in scored] != expected_ids
+                or any(row["seed"] != positions[row["episode_id"]] for row in scored)
                 or sum(row["action_turns"] for row in scored) != step["training_rows"]):
             raise ValueError(f"Optimizer step {n} does not reconcile with its native episodes")
         if n == selected:

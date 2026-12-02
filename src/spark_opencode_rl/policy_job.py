@@ -23,7 +23,11 @@ from .harbor_tasks import SMOKE_TASK
 from .model import REVISION, adapter_hash, load_policy, replay_logprobs
 from .provider import SparkChat
 from .traces import Episode, InvalidTrace, Turn, check_group, parity
-from .train import group_seeds
+from .train import group_seeds, scheduled_group_seeds
+
+
+class ReplayMismatch(InvalidTrace):
+    """The captured policy failed the teacher-forced numerical gate."""
 
 
 def append(path: Path, record: dict) -> None:
@@ -113,7 +117,7 @@ def collect(args, policy, endpoint: PolicyEndpoint, engine_url: str, row: dict, 
                             recomputed = tuple(replay_logprobs(policy, reply.sample).tolist())
                         stats = parity(behavior, recomputed, mask[len(prompt):])
                         if stats["mae"] > .03 or stats["max_error"] > .22:
-                            raise InvalidTrace(f"Behavior replay mismatch: {stats}")
+                                raise ReplayMismatch(f"Behavior replay mismatch: {stats}")
                         audits.append(stats)
                 if not valid_turns:
                     raise InvalidTrace("No action turn recovered")
@@ -164,7 +168,8 @@ def collect(args, policy, endpoint: PolicyEndpoint, engine_url: str, row: dict, 
                     del capture
                 append(args.output / "episodes.jsonl", record)
                 print(f"episode {episode_id} infrastructure or trace failure: {error}", flush=True)
-                if args.deadline - time.monotonic() < sandbox_timeout + 35:
+                if (isinstance(error, ReplayMismatch) and args.replacement_seeds
+                        or args.deadline - time.monotonic() < sandbox_timeout + 35):
                     break
     return None
 
@@ -295,20 +300,35 @@ def run(args) -> None:
     start_version = 0
     if args.resume_state:
         state = torch.load(args.resume_state, map_location="cpu", weights_only=True)
+        if (state["optimizer_step"] != args.resume_optimizer_step
+                or state["group_index"] >= args.start_group_index
+                or adapter_hash(policy) != args.resume_adapter_sha256 or not state["optimizer"]["state"]):
+            raise ValueError("Loaded parent checkpoint disagrees with its independent reload proof")
         trainer.optimizer.load_state_dict(state["optimizer"])
         trainer.step = state["optimizer_step"]
-        start_version = state["group_index"] + 1
+        start_version = args.start_group_index
         torch.set_rng_state(state["torch_rng"])
         torch.cuda.set_rng_state(state["cuda_rng"])
+        atomic_write(args.output / "resume_receipt.json", canonical_json({
+            "parent_policy": f"{trainer.step}:{adapter_hash(policy)}",
+            "parent_group_index": state["group_index"], "start_group_index": start_version,
+            "restored_optimizer_slots": len(trainer.optimizer.state), "rng_restored": True,
+        }))
     torch.cuda.reset_peak_memory_stats()
+    last_update_group = start_version - 1
     with endpoint.listen() as engine_url:
         for index in range(start_version, start_version + args.groups):
             if args.deadline - time.monotonic() < 250:
                 break
+            if args.max_groups_without_update and index - last_update_group > args.max_groups_without_update:
+                append(args.output / "progress.jsonl", {"event": "training_no_recent_update",
+                       "next_group_index": index, "last_update_group_index": last_update_group,
+                       "limit": args.max_groups_without_update, "optimizer_step": trainer.step})
+                break
             row = rows[index % len(rows)]
             group = f"g{index:05d}"
             version = f"{trainer.step}:{adapter_hash(policy)}"
-            seeds = group_seeds(20261201, f"{args.stage}:{group}:{row['id']}")
+            seeds = scheduled_group_seeds(args.stage, group, row["id"], args.run_id, args.replacement_seeds)
             episodes = []
             stop_for_budget = False
             for i, seed in enumerate(seeds):
@@ -320,8 +340,14 @@ def run(args) -> None:
                     stop_for_budget = True
                     break
                 if ep is None:
-                    break
+                    if not args.replacement_seeds:
+                        break
+                    if len(episodes) + len(seeds) - i - 1 < 4:
+                        break
+                    continue
                 episodes.append(ep)
+                if len(episodes) == 4:
+                    break
             if len(episodes) != 4:
                 append(args.output / "groups.jsonl", {"group": group, "task_id": row["id"],
                        "status": "incomplete_budget" if stop_for_budget else "unscorable",
@@ -351,6 +377,7 @@ def run(args) -> None:
             if not state["updated"]:
                 continue
             append(args.output / "optimizer_steps.jsonl", state)
+            last_update_group = index
             after_version = f"{trainer.step}:{adapter_hash(policy)}"
             with torch.no_grad():
                 after = replay_logprobs(policy, reference).item()
@@ -390,6 +417,11 @@ def main() -> None:
     parser.add_argument("--tasks", type=Path, required=True)
     parser.add_argument("--adapter", type=Path)
     parser.add_argument("--resume-state", type=Path)
+    parser.add_argument("--resume-adapter-sha256")
+    parser.add_argument("--resume-optimizer-step", type=int)
+    parser.add_argument("--start-group-index", type=int, default=0)
+    parser.add_argument("--replacement-seeds", type=int, default=0, choices=(0, 1, 2))
+    parser.add_argument("--max-groups-without-update", type=int, default=0)
     parser.add_argument("--expected-eval-adapter")
     parser.add_argument("--qualified-tasks", type=Path)
     parser.add_argument("--evaluation-task-ids", type=Path)

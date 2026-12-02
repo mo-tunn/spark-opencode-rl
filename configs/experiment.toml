@@ -47,6 +47,6 @@ gpu_count = 1
 [budget]
 automation_usd = "27"
 reserve_usd = "3"
-pilot_usd = "3"
-train_usd = "9"
-eval_usd = "15"
+pilot_usd = "1.35"
+train_usd = "20.86"
+eval_usd = "4.79"

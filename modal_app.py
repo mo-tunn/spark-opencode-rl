@@ -13,7 +13,7 @@ from pathlib import Path
 import modal
 
 from spark_opencode_rl.budget import Budget
-from spark_opencode_rl.config import atomic_write, canonical_json, hash_file
+from spark_opencode_rl.config import atomic_write, canonical_json, hash_file, load_toml
 from spark_opencode_rl.harbor_tasks import verify_packaged_split
 from spark_opencode_rl.model import REVISION
 
@@ -77,6 +77,12 @@ def stage_job(spec: dict) -> dict:
         command += ["--adapter", str(checkpoint_root / "adapter")]
         if spec["stage"] == "train":
             command += ["--resume-state", str(checkpoint_root / "training.pt")]
+            resume = spec["resume"]
+            command += ["--resume-adapter-sha256", resume["adapter_sha256"],
+                        "--resume-optimizer-step", str(resume["optimizer_step"]),
+                        "--start-group-index", str(spec["start_group_index"]),
+                        "--replacement-seeds", str(spec["replacement_seeds"]),
+                        "--max-groups-without-update", str(spec["max_groups_without_update"])]
         if spec["stage"] == "eval":
             command += ["--expected-eval-adapter", spec["bf16_adapter_sha256"]]
     if spec.get("qualified_tasks"):
@@ -106,6 +112,16 @@ def stage_job(spec: dict) -> dict:
     deadline = t0 + spec["seconds"] + 20
     status = {"run_id": run_id, "state": "failed"}
     try:
+        if spec.get("resume"):
+            for relative, key in (("adapter/adapter_model.safetensors", "adapter_file_sha256"),
+                                  ("training.pt", "training_state_sha256")):
+                if hash_file(checkpoint_root / relative) != spec["resume"][key]:
+                    raise ValueError("Remote resume bytes differ from the independently reloaded checkpoint")
+            audit = verify_packaged_split(Path("/opt/tasks"), spec["split_sha256"], "train",
+                                          spec["qualified_tasks"])
+            if audit["payload_sha256"] != spec["training_payload_sha256"]:
+                raise ValueError("Remote training task bytes differ from frozen qualification")
+            atomic_write(root / "training-input-audit.json", canonical_json(audit))
         if spec["stage"] == "eval":
             if hash_file(checkpoint_root / "adapter" / "adapter_model.safetensors") != spec["adapter_file_sha256"]:
                 status["failure"] = "Remote evaluation adapter differs from the locally reloaded checkpoint"
@@ -191,8 +207,6 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
     config_path = Path("configs/diagnostic-eval.toml" if STAGE == "eval" and enable_thinking
                        else "configs/experiment.toml")
     if STAGE == "eval" and enable_thinking:
-        from spark_opencode_rl.config import load_toml
-
         config = load_toml(config_path)
         expected = config["paired_eval"]
         settings = {"turn_limit": turn_limit, "episode_token_limit": episode_token_limit,
@@ -227,6 +241,9 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
     adapter_file_sha256 = None
     bf16_adapter_sha256 = None
     evaluation_payload_sha256 = None
+    training_payload_sha256 = None
+    resume = None
+    continuation_settings = {}
     if STAGE == "eval":
         if not checkpoint_proof:
             raise ValueError("Evaluation requires a separately reloaded training checkpoint")
@@ -270,6 +287,33 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
         if not qualified:
             raise ValueError("No training task passed all verifier controls")
         qualification_sha256 = hash_file(Path(qualification))
+        if checkpoint:
+            config_path = Path("configs/continuation-train.toml")
+            frozen = load_toml(config_path)["continuation"]
+            runtime = {"parent_checkpoint": checkpoint, "turn_limit": turn_limit,
+                       "episode_token_limit": episode_token_limit, "model_context_limit": model_context_limit,
+                       "opencode_context_limit": opencode_context_limit, "scheduled_groups": groups,
+                       "worker_seconds": seconds, "hard_timeout_seconds": HARD_TIMEOUT}
+            if (any(frozen[key] != value for key, value in runtime.items()) or not checkpoint_proof
+                    or len(qualified) != frozen["qualified_task_count"]):
+                raise ValueError("Resume must match the frozen config and provide its checkpoint reload proof")
+            proof_path = Path(checkpoint_proof)
+            proof = json.loads(proof_path.read_bytes())
+            if (proof["checkpoint_path"] != checkpoint or proof["producer_stage"] != "train"
+                    or proof["base_revision"] != REVISION or proof["split_sha256"] != split_sha256
+                    or proof["optimizer_step"] != int(checkpoint.rsplit("/", 1)[-1].split("-")[0])
+                    or not all(proof.get(key) is True for key in ("separate_process_reload",
+                        "optimizer_loaded_on_cpu", "optimizer_lineage_verified", "cpu_rng_restored", "cuda_rng_state_present"))):
+                raise ValueError("Parent checkpoint does not have compatible reload evidence")
+            resume = {key: proof[key] for key in ("optimizer_step", "adapter_sha256",
+                                                   "adapter_file_sha256", "training_state_sha256")}
+            if any(not re.fullmatch(r"[0-9a-f]{64}", value) for key, value in resume.items() if key != "optimizer_step"):
+                raise ValueError("Resume proof is missing checkpoint digests")
+            checkpoint_proof_sha256 = hash_file(proof_path)
+            training_payload_sha256 = verify_packaged_split(Path(".cache/modal/tasks"), split_sha256,
+                                                            "train", qualified)["payload_sha256"]
+            continuation_settings = {key: frozen[key] for key in
+                                     ("start_group_index", "replacement_seeds", "max_groups_without_update")}
     available = check_launch(STAGE, seconds, credit, committed_total, committed_stage)
     if seconds < 180 or seconds + 45 > HARD_TIMEOUT or HARD_TIMEOUT > available:
         raise ValueError(f"Execution/worker timeout exceeds budget. Maximum hard timeout {available} s")
@@ -284,6 +328,8 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
             "qualified_tasks": qualified,
             "pilot_proof_sha256": proof_sha256,
             "qualification_sha256": qualification_sha256,
+            "training_payload_sha256": training_payload_sha256,
+            "resume": resume,
             "checkpoint_proof_sha256": checkpoint_proof_sha256,
             "adapter_file_sha256": adapter_file_sha256,
             "bf16_adapter_sha256": bf16_adapter_sha256,
@@ -301,7 +347,7 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
             "action_limit": action_limit,
             "disable_title": disable_title,
             "available_credit_usd": credit, "hourly_upper_bound_usd": "3.5",
-            "committed_total_usd": committed_total, "committed_stage_usd": committed_stage}
+            "committed_total_usd": committed_total, "committed_stage_usd": committed_stage} | continuation_settings
     print("Spark launch " + json.dumps(spec, sort_keys=True), flush=True)
     output = stage_job.remote(spec)
     print("Spark result " + json.dumps(output, sort_keys=True), flush=True)

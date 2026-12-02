@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)]
-    [ValidatePattern('^eval-[a-z0-9][a-z0-9-]{5,44}$')]
+    [ValidatePattern('^(eval|train)-[a-z0-9][a-z0-9-]{5,44}$')]
     [string] $RunId,
     [Parameter(Mandatory)]
     [ValidatePattern('^ap-[A-Za-z0-9]+$')]
@@ -16,9 +16,10 @@ $env:PYTHONIOENCODING = 'utf-8'
 $cli = (Resolve-Path -LiteralPath '.venv-broker/Scripts/python.exe').Path
 $launch = "artifacts/$RunId-launch"
 $manifest = Get-Content -LiteralPath "$launch/run-manifest.json" -Raw | ConvertFrom-Json
-if ($manifest.run_id -ne $RunId -or $manifest.stage -ne 'eval' -or $manifest.app_id -ne $AppId -or
+$stage = ($RunId -split '-', 2)[0]
+if ($manifest.run_id -ne $RunId -or $manifest.stage -ne $stage -or $manifest.app_id -ne $AppId -or
     $manifest.hard_timeout -lt 60 -or $manifest.hard_timeout -gt 20000) {
-    throw 'The requested worker does not match the persisted evaluation launch.'
+    throw 'The requested worker does not match the persisted launch.'
 }
 
 function Get-ModalApps {
@@ -40,7 +41,7 @@ while ([DateTimeOffset]::UtcNow -lt $until) {
         $apps = @(Get-ModalApps)
         $worker = @($apps | Where-Object app_id -eq $AppId)
         if ($worker.Count -ne 1 -or $worker[0].description -ne 'spark-opencode-rl') {
-            throw 'The persisted evaluation app could not be identified.'
+            throw 'The persisted project app could not be identified.'
         }
         if ($worker[0].state -eq 'stopped' -and (Test-IdleApp $AppId)) {
             $workerClosed = $true
@@ -76,6 +77,22 @@ if ($LASTEXITCODE -eq 0) {
 }
 
 & "$PSScriptRoot/modal-ops.ps1" -Action fetch -RunId $RunId -ResumeFetch
-if ($LASTEXITCODE -ne 0) { throw 'Could not fetch and verify the sealed evaluation.' }
-& $cli scripts/report-paired.py "artifacts/$RunId" --output "reports/$RunId"
-if ($LASTEXITCODE -ne 0) { throw 'Could not verify the paired evaluation report.' }
+if ($LASTEXITCODE -ne 0) { throw 'Could not fetch and verify the sealed run.' }
+if ($stage -eq 'eval') {
+    & $cli scripts/report-paired.py "artifacts/$RunId" --output "reports/$RunId"
+    if ($LASTEXITCODE -ne 0) { throw 'Could not verify the paired evaluation report.' }
+} else {
+    & $cli scripts/report-runs.py "artifacts/$RunId" --output "reports/$RunId"
+    if ($LASTEXITCODE -ne 0) { throw 'Could not summarize the sealed training run.' }
+    $latest = Get-ChildItem -LiteralPath "artifacts/$RunId/checkpoints" -Directory -ErrorAction SilentlyContinue |
+        Where-Object Name -match '^\d{5}-\d{5}$' | Sort-Object Name -Descending | Select-Object -First 1
+    if ($latest) {
+        $env:HF_HUB_OFFLINE = '1'
+        $env:TRANSFORMERS_OFFLINE = '1'
+        $env:HF_MODULES_CACHE = (Join-Path (Get-Location) '.cache/hf-model-modules')
+        $env:OMP_NUM_THREADS = '8'
+        $env:MKL_NUM_THREADS = '8'
+        & .venv-policy/Scripts/python.exe scripts/check-rl-checkpoint.py $latest.FullName --output "$launch/final-checkpoint-proof.json"
+        if ($LASTEXITCODE -ne 0) { throw 'Could not reload the final continuation checkpoint.' }
+    }
+}

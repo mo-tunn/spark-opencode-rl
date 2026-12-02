@@ -74,18 +74,19 @@ def test_probability_parity_excludes_inactive_positions():
 
 def test_credit_and_absolute_job_budget():
     pilot = Budget("pilot", Decimal(30), Decimal(0), Decimal(0), Decimal(3))
-    assert pilot.timeout_seconds() == 3300
+    assert pilot.timeout_seconds() == 1320
     assert replace(pilot, verified_credit=Decimal(4)).timeout_seconds() == 900
     assert replace(pilot, committed_total=Decimal("26.5")).timeout_seconds() == 300
     with pytest.raises(ValueError, match="unverified"):
         replace(pilot, verified_credit=None).timeout_seconds()
     with pytest.raises(ValueError, match="No execution time"):
         replace(pilot, verified_credit=Decimal(3)).timeout_seconds()
-    completion = Budget("eval", Decimal("21.94"), Decimal("8.71"), Decimal("3.88952747"),
-                        Decimal("3.5"), fixed_cost_ceiling=Decimal(".25"))
-    assert completion.timeout_seconds() >= 10890
+    continuation = Budget("train", Decimal("20.40"), Decimal("9.59269221"), Decimal("3.47094376"),
+                          Decimal("3.5"), fixed_cost_ceiling=Decimal(".25"))
+    assert continuation.timeout_seconds() >= 17490
+    past_eval = replace(continuation, stage="eval", committed_stage=Decimal("4.78048587"))
     with pytest.raises(ValueError, match="No execution time"):
-        replace(completion, committed_stage=Decimal("14.90"), committed_total=Decimal("20")).timeout_seconds()
+        past_eval.timeout_seconds()
 
 
 def test_paired_statistics_and_missing():
@@ -124,6 +125,22 @@ def test_checkpoint_lineage_reconciles_native_group_and_seeds():
     bad = [*episodes[:-1], episodes[-1] | {"seed": 7}]
     with pytest.raises(ValueError, match="does not reconcile"):
         checkpoint_lineage(saved, launch, {"state": "finished"}, [step], [step], bad)
+
+    from spark_opencode_rl.train import scheduled_group_seeds
+
+    parent = {"optimizer_step": 3, "adapter_sha256": prior}
+    resumed = launch | {"checkpoint": "train-parent/checkpoints/00003-00005", "resume": parent,
+                        "replacement_seeds": 2, "start_group_index": 8}
+    seeds = scheduled_group_seeds("train", group, task, resumed["run_id"], 2)
+    next_step = step | {"optimizer_step": 4, "policy_version": f"3:{prior}"}
+    reloaded = saved | {"optimizer_step": 4, "policy": f"4:{updated}"}
+    replacement_episodes = [row | {"episode_id": f"{group}-{i}", "seed": seeds[i], "policy": f"3:{prior}"}
+                            for row, i in zip(episodes, (0, 1, 3, 4), strict=True)]
+    assert checkpoint_lineage(reloaded, resumed, {"state": "finished"}, [next_step], [next_step],
+                              replacement_episodes)["optimizer_lineage_verified"]
+    with pytest.raises(ValueError, match="Broken optimizer"):
+        checkpoint_lineage(reloaded, resumed | {"resume": parent | {"adapter_sha256": "c" * 64}},
+                           {"state": "finished"}, [next_step], [next_step], replacement_episodes)
 
 
 def test_spark_tool_reply_preserves_declared_types_and_unknown_call():
