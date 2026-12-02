@@ -1,0 +1,10 @@
+run_id,group_index,group_id,status,observed_valid_groups,reward_mean,sample_reward_variance
+pilot-20261201b,1,g00000,unscorable,0,,
+pilot-20261201b,2,g00001,unscorable,0,,
+pilot-20261201c,1,g00000,unscorable,0,,
+pilot-20261201d,1,g00000,unscorable,0,,
+pilot-20261201d,2,g00001,unscorable,0,,
+pilot-20261201e,1,g00000,tied_rewards,1,1.0,0.0
+pilot-20261201e,2,g00001,unscorable,1,,
+pilot-20261202f,1,g00000,tied_rewards,1,0.0,0.0
+pilot-20261202f,2,g00001,updated,2,0.75,0.25

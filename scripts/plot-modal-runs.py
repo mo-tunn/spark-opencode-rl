@@ -15,6 +15,8 @@ from matplotlib import pyplot as plt
 
 def series(root: Path, filename: str) -> dict:
     groups = defaultdict(list)
+    if not (root / filename).is_file():
+        return {}
     with (root / filename).open(newline="", encoding="utf-8") as stream:
         for row in csv.DictReader(stream):
             groups[row["run_id"]].append(row)
@@ -54,18 +56,25 @@ def main() -> None:
     steps = series(args.reports, "optimizer.csv")
     if steps:
         figure(steps, "optimizer_step", "Actual optimizer update",
-               (("loss", "GRPO loss", float), ("gradient_norm", "Gradient norm", float)),
+               (("loss", "GRPO loss", float), ("gradient_norm", "Gradient norm", float),
+                ("learning_rate", "Learning rate", float)),
                args.figures / "modal-optimizer.png")
     episodes = series(args.reports, "episodes.csv")
     if episodes:
         figure(episodes, "scored_index", "Scored episode number within run",
                (("reward", "Binary reward", float), ("cumulative_pass_rate", "Cumulative pass rate", float),
+                ("rolling_pass_rate_8", "Last 8 pass rate", float),
                 ("episode_seconds", "Episode duration (s)", float)),
                args.figures / "modal-pilot-episodes.png")
         if any(row["generated_tokens_per_engine_second"] for rows in episodes.values() for row in rows):
             figure(episodes, "scored_index", "Scored episode number within run",
                    (("generated_tokens_per_engine_second", "Generated tokens / engine s", float),),
                    args.figures / "modal-pilot-throughput.png")
+    groups = series(args.reports, "groups.csv")
+    if groups:
+        figure(groups, "group_index", "Group record number within each run",
+               (("observed_valid_groups", "Complete groups", float), ("reward_mean", "Group reward mean", float),
+                ("sample_reward_variance", "Group reward variance", float)), args.figures / "modal-groups.png")
 
 
 if __name__ == "__main__":

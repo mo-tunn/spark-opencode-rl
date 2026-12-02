@@ -24,7 +24,10 @@ def paired_summary(
     pairs = [(a, b) for a, b in outcomes if a is not None and b is not None]
     missing = [task for task, (a, b) in zip(task_ids, outcomes, strict=True) if a is None or b is None]
     n = len(pairs)
-    summary = {"intended_n": len(task_ids), "paired_n": n, "missing": missing}
+    summary = {"intended_n": len(task_ids), "paired_n": n, "missing": missing,
+               "coverage_fraction": n / len(task_ids),
+               "scored_per_arm": {"base": sum(a is not None for a, _ in outcomes),
+                                  "tuned": sum(b is not None for _, b in outcomes)}}
     if not pairs:
         return summary | {"base_success": None, "tuned_success": None, "delta_pp": None,
                           "ci95_pp": None, "mcnemar_p": None}
@@ -39,10 +42,16 @@ def paired_summary(
     bootstrap = sorted(100 * sum(rng.choices(differences, k=n)) / n for _ in range(replicates))
     return summary | {
         "base_success": both_pass + base_only, "tuned_success": both_pass + tuned_only,
+        "base_pass_at_1": (both_pass + base_only) / n, "tuned_pass_at_1": (both_pass + tuned_only) / n,
         "delta_pp": 100 * sum(differences) / n,
         "ci95_pp": [bootstrap[math.floor(.025 * (replicates - 1))],
                     bootstrap[math.ceil(.975 * (replicates - 1))]],
         "mcnemar_p": p_value, "both_pass": both_pass, "both_fail": pairs.count((0, 0)),
         "base_only": base_only, "tuned_only": tuned_only,
         "bootstrap_seed": seed, "bootstrap_replicates": replicates,
+        "missing_as_failure_sensitivity": {
+            "intended_n": len(task_ids), "base_success": sum(a == 1 for a, _ in outcomes),
+            "tuned_success": sum(b == 1 for _, b in outcomes),
+            "delta_pp": 100 * sum((b == 1) - (a == 1) for a, b in outcomes) / len(task_ids),
+        },
     }

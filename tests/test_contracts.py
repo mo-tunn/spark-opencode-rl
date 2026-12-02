@@ -90,8 +90,35 @@ def test_paired_statistics_and_missing():
     assert [result[key] for key in ("paired_n", "both_pass", "base_only", "tuned_only", "both_fail")] == [5, 1, 1, 2, 1]
     assert result["delta_pp"] == 20
     assert result["mcnemar_p"] == 1
+    assert result["scored_per_arm"] == {"base": 5, "tuned": 6}
+    assert result["missing_as_failure_sensitivity"]["delta_pp"] == 100 * 2 / 6
     empty = paired_summary(["a"], {}, {}, seed=20261202)
     assert empty["delta_pp"] is None
+
+
+def test_checkpoint_lineage_reconciles_native_group_and_seeds():
+    from spark_opencode_rl.lineage import checkpoint_lineage
+
+    prior, updated = "a" * 64, "b" * 64
+    group, task = "g00009", "frozen-train-task"
+    rewards = [0, 1, 1, 0]
+    step = {"updated": True, "group_id": group, "optimizer_step": 1, "policy_version": f"0:{prior}",
+            "adapter_sha256_before": prior, "adapter_sha256_after": updated, "loss": 0.2,
+            "gradient_norm": 0.6, "training_rows": 12, "rewards": rewards}
+    saved = {"run_id": "train-fixture", "optimizer_step": 1, "group_index": 9,
+             "policy": f"1:{updated}", "adapter_sha256": updated}
+    launch = {"stage": "train", "run_id": "train-fixture"}
+    episodes = [{"episode_id": f"{group}-{i}", "group_id": group, "scored": True, "start_hash": "same",
+                 "task_id": task, "split": "train", "policy": f"0:{prior}", "reward": reward,
+                 "seed": seed, "action_turns": 3}
+                for i, (reward, seed) in enumerate(zip(rewards, group_seeds(20261201, f"train:{group}:{task}")))]
+    result = checkpoint_lineage(saved, launch, {"state": "finished"}, [step], [step], episodes)
+    assert result["optimizer_lineage_verified"] and result["native_update"]["rewards"] == rewards
+    with pytest.raises(ValueError, match="four scored"):
+        checkpoint_lineage(saved, launch, {"state": "finished"}, [step], [step], episodes[:-1])
+    bad = [*episodes[:-1], episodes[-1] | {"seed": 7}]
+    with pytest.raises(ValueError, match="does not reconcile"):
+        checkpoint_lineage(saved, launch, {"state": "finished"}, [step], [step], bad)
 
 
 def test_spark_tool_reply_preserves_declared_types_and_unknown_call():

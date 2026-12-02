@@ -194,8 +194,13 @@ def run(args) -> None:
         policy = PeftModel.from_pretrained(policy, args.adapter, is_trainable=args.stage == "train",
                                            autocast_adapter_dtype=args.stage == "train").eval()
     adapter_dtypes = {param.dtype for name, param in policy.named_parameters() if ".lora_" in name}
-    if args.stage == "eval" and adapter_dtypes != {torch.bfloat16}:
-        raise ValueError("The loaded evaluation adapter must use BF16 parameter tensors")
+    eval_adapter_hash = None
+    if args.stage == "eval":
+        if adapter_dtypes != {torch.bfloat16}:
+            raise ValueError("The loaded evaluation adapter must use BF16 parameter tensors")
+        eval_adapter_hash = adapter_hash(policy)
+        if eval_adapter_hash != args.expected_eval_adapter:
+            raise ValueError("Loaded GPU adapter differs from the independently checked BF16 tensors")
     manifest = json.loads((args.tasks / "input_manifest.json").read_bytes())
     rows = [row for row in manifest["tasks"] if row["split"] == ("test" if args.stage == "eval" else "train")]
     if args.stage == "train":
@@ -209,6 +214,7 @@ def run(args) -> None:
             "max_context_tokens": 12288, "max_completion_tokens": args.turn_limit,
             "bf16_reduced_precision_reduction": torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction,
             "lora_tensor_dtypes": sorted(str(dtype) for dtype in adapter_dtypes),
+            "bf16_adapter_sha256": eval_adapter_hash,
             "trainable_parameters": sum(p.numel() for p in policy.parameters() if p.requires_grad),
             "total_parameters": sum(p.numel() for p in policy.parameters())}
     atomic_write(args.output / "manifest.json", canonical_json(lock))
@@ -223,7 +229,7 @@ def run(args) -> None:
                 to_seed = group_seeds(20261202, row["id"])[0]
                 for arm in ("base", "tuned"):
                     context = policy.disable_adapter() if arm == "base" else nullcontext()
-                    tag = "base:" + REVISION if arm == "base" else "tuned:" + adapter_hash(policy)
+                    tag = "base:" + REVISION if arm == "base" else "tuned:" + eval_adapter_hash
                     with context:
                         try:
                             collect(args, policy, endpoint, engine_url, row, f"eval-{index:03d}-{arm}",
@@ -344,6 +350,7 @@ def main() -> None:
     parser.add_argument("--tasks", type=Path, required=True)
     parser.add_argument("--adapter", type=Path)
     parser.add_argument("--resume-state", type=Path)
+    parser.add_argument("--expected-eval-adapter")
     parser.add_argument("--qualified-tasks", type=Path)
     parser.add_argument("--full-precision-bf16-reduction", action="store_true")
     parser.add_argument("--pilot-task")

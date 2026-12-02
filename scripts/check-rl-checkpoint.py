@@ -11,6 +11,7 @@ from peft import PeftModel
 
 from spark_opencode_rl.artifacts import verify_checksums
 from spark_opencode_rl.config import atomic_write, canonical_json, hash_file
+from spark_opencode_rl.lineage import checkpoint_lineage
 from spark_opencode_rl.model import REVISION, adapter_hash, load_policy, prompt_ids, replay_logprobs, Sample
 
 
@@ -28,6 +29,10 @@ def main() -> None:
     if (saved["base_revision"] != REVISION or saved["optimizer_step"] < 1
             or saved["run_id"] != launch["run_id"] or launch["stage"] not in ("pilot", "train")):
         raise ValueError("Checkpoint does not identify the pinned base and a true update")
+    records = lambda name: [json.loads(line) for line in (run / name).read_bytes().splitlines()]
+    episodes = records("episodes.jsonl")
+    lineage = checkpoint_lineage(saved, launch, json.loads((run / "state.json").read_bytes()),
+                                 records("optimizer_steps.jsonl"), records("groups.jsonl"), episodes)
     rng = torch.load(args.checkpoint / "training.pt", map_location="cpu", weights_only=True)
     if rng["optimizer_step"] != saved["optimizer_step"] or not rng["optimizer"]["state"]:
         raise ValueError("Checkpoint optimizer does not match the declared update")
@@ -53,16 +58,24 @@ def main() -> None:
         with loaded.disable_adapter():
             base_probe = replay_logprobs(loaded, probe).item()
         tuned_probe = replay_logprobs(loaded, probe).item()
+        for name, param in loaded.named_parameters():
+            if ".lora_" in name:
+                param.data = param.data.to(torch.bfloat16)
+        eval_adapter_hash = adapter_hash(loaded)
+        bf16_probe = replay_logprobs(loaded, probe).item()
+    if not all(map(math.isfinite, (base_probe, tuned_probe, bf16_probe))):
+        raise ValueError("A checkpoint probe log probability is not finite")
     record = {"schema_version": 1, "run_id": saved["run_id"], "optimizer_step": saved["optimizer_step"],
               "base_revision": REVISION, "separate_process_reload": True,
               "optimizer_loaded_on_cpu": True, "cpu_rng_restored": True,
               "cuda_rng_state_present": True, "base_probe_logprob_cpu": base_probe,
               "adapter_probe_logprob_cpu": tuned_probe,
+              "bf16_adapter_probe_logprob_cpu": bf16_probe, "bf16_adapter_sha256": eval_adapter_hash,
               "adapter_sha256": reloaded_hash, "policy": saved["policy"],
               "producer_stage": launch["stage"], "split_sha256": launch["split_sha256"],
               "checkpoint_path": f"{saved['run_id']}/{args.checkpoint.relative_to(run).as_posix()}",
               "adapter_file_sha256": hash_file(args.checkpoint / "adapter" / "adapter_model.safetensors"),
-              "training_state_sha256": hash_file(args.checkpoint / "training.pt")}
+              "training_state_sha256": hash_file(args.checkpoint / "training.pt"), **lineage}
     if args.pilot_result:
         if args.pilot_result.resolve() != (run / "policy_result.json").resolve():
             raise ValueError("Pilot result must belong to the sealed checkpoint run")
@@ -72,20 +85,10 @@ def main() -> None:
                 or update.get("next_native_policy") != saved["policy"]
                 or update.get("checkpoint") != args.checkpoint.relative_to(run).as_posix()):
             raise ValueError("Pilot evidence does not prove the reloaded policy was used by the next native episode")
-        steps = [json.loads(line) for line in (run / "optimizer_steps.jsonl").read_bytes().splitlines()]
-        matched = [step for step in steps if step["optimizer_step"] == saved["optimizer_step"]]
-        if len(matched) != 1:
-            raise ValueError("Expected one recorded optimizer step that matches the checkpoint")
-        step = matched[0]
-        if (not step["updated"] or len(step["rewards"]) != 4 or len(set(step["rewards"])) < 2
-                or step["adapter_sha256_before"] == reloaded_hash or step["adapter_sha256_after"] != reloaded_hash
-                or not math.isfinite(step["loss"]) or not 0 < step["gradient_norm"] < math.inf):
-            raise ValueError("Optimizer record does not show a finite update from a mixed native group")
         logits = (update["logprob_before"], update["logprob_after"])
         if not all(map(math.isfinite, logits)) or logits[0] == logits[1]:
             raise ValueError("Expected a finite policy change on the deterministic pilot probe")
         episode_id = update["next_native_episode"]
-        episodes = [json.loads(line) for line in (run / "episodes.jsonl").read_bytes().splitlines()]
         next_episodes = [ep for ep in episodes if (ep["episode_id"] == episode_id and ep["scored"])]
         if len(next_episodes) != 1 or next_episodes[0]["policy"] != saved["policy"]:
             raise ValueError("No scored post-update episode belongs to the reloaded policy")
