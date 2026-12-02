@@ -76,6 +76,8 @@ python scripts/report-final.py $result --closure $closure
 
 The outputs are `reports/main_results.md` and `reports/main_results.json`, with the sealed task table in `reports/paired/tasks.csv`. A missing closure snapshot or missing app evidence does not imply that resources were stopped.
 
+`plot-paired.py` writes the estimated paired difference, a paired runtime view using the same task order, and the paired contingency and missing-score counts. The runtime view connects both arms on each scored task, and marks the tasks both policies solved. Empty metrics remain unplotted. Cost per successful episode uses whole-evaluation spend and all successful task-arm episodes; the shared app does not meter a separate cost per arm.
+
 For a local resume compatibility smoke, the following command loads the pilot adapter, AdamW slots and CPU RNG in two fresh processes. Each process applies one in-memory AdamW transition with zero gradients and checks the counters and resulting adapter hash. It saves no changed weights and uses no task data. It does not prove that a CUDA worker was restarted.
 
 ```powershell

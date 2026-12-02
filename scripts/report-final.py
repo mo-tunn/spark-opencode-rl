@@ -138,6 +138,13 @@ def summarize(args: argparse.Namespace) -> dict:
         amounts = [Decimal(posted[app]) for app in sorted(apps & posted.keys())]
         return str(sum(amounts, Decimal(0))) if amounts else None
 
+    successful_eval_episodes = sum(row[arm] == 1 for row in tasks for arm in ("base", "tuned"))
+    evaluation_posted = subtotal(eval_ids)
+    evaluation_estimate = eval_status.get("resource_upper_bound_usd")
+
+    def per_success(amount: str | float | None) -> str | None:
+        return str(Decimal(str(amount)) / successful_eval_episodes) if amount is not None and successful_eval_episodes else None
+
     return {
         "schema_version": 1, "scientific_status": decision(paired),
         "input_sha256": {"controller": hash_file(args.controller), "training_summary": hash_file(summary_path),
@@ -150,10 +157,14 @@ def summarize(args: argparse.Namespace) -> dict:
             "trainable_parameters", "total_parameters", "checksums_sha256")} | {"app_id": outcome["training_app"]},
         "checkpoint": proof, "paired": paired | {"app_id": outcome["evaluation_app"], "tasks": tasks},
         "posted_usage": {"as_of_utc": billing["observed_at_utc"], "project_usd": billing["posted_usage_usd"],
-                         "training_usd": subtotal(train_ids), "evaluation_usd": subtotal(eval_ids),
+                         "training_usd": subtotal(train_ids), "evaluation_usd": evaluation_posted,
                          "billing_lag_possible": True, "live_credit_usd": billing["current_credit_usd"]},
         "estimated_execution_usd": {"training": train_status.get("resource_upper_bound_usd"),
-                                    "evaluation": eval_status.get("resource_upper_bound_usd")},
+                                    "evaluation": evaluation_estimate},
+        "evaluation_cost_efficiency": {"successful_task_arm_episodes": successful_eval_episodes,
+             "estimated_execution_usd_per_successful_episode": per_success(evaluation_estimate),
+             "posted_usage_usd_per_successful_episode": per_success(evaluation_posted),
+             "per_arm_costs": None, "scope": "whole evaluation, including startup, retries and both arms"},
         "main_modal_resources_closed": closed,
     }
 
