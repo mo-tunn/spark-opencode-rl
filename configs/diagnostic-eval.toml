@@ -27,7 +27,7 @@ worker_seconds = 10800
 hard_timeout_seconds = 10890
 
 [budget]
-train_cap_usd = "20"
-evaluation_cap_usd = "4"
+train_cap_usd = "9"
+evaluation_cap_usd = "15"
 reserve_usd = "3"
 total_usd = "30"

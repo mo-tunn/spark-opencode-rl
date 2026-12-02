@@ -83,8 +83,9 @@ def test_credit_and_absolute_job_budget():
         replace(pilot, verified_credit=Decimal(3)).timeout_seconds()
     completion = Budget("eval", Decimal("21.94"), Decimal("8.71"), Decimal("3.88952747"),
                         Decimal("3.5"), fixed_cost_ceiling=Decimal(".25"))
+    assert completion.timeout_seconds() >= 10890
     with pytest.raises(ValueError, match="No execution time"):
-        completion.timeout_seconds()
+        replace(completion, committed_stage=Decimal("14.90"), committed_total=Decimal("20")).timeout_seconds()
 
 
 def test_paired_statistics_and_missing():
