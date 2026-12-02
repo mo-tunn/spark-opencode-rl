@@ -81,8 +81,10 @@ def test_credit_and_absolute_job_budget():
         replace(pilot, verified_credit=None).timeout_seconds()
     with pytest.raises(ValueError, match="No execution time"):
         replace(pilot, verified_credit=Decimal(3)).timeout_seconds()
-    completion = Budget("eval", Decimal("21.94"), Decimal("8.06"), Decimal("3.25"), Decimal("3.5"))
-    assert completion.timeout_seconds() >= 4530
+    completion = Budget("eval", Decimal("21.94"), Decimal("8.71"), Decimal("3.88952747"),
+                        Decimal("3.5"), fixed_cost_ceiling=Decimal(".25"))
+    with pytest.raises(ValueError, match="No execution time"):
+        completion.timeout_seconds()
 
 
 def test_paired_statistics_and_missing():
@@ -150,6 +152,18 @@ def test_spark_prompt_passes_native_high_thinking_effort():
     assert tokenizer.kwargs["reasoning_effort"] == "high"
     with pytest.raises(ValueError, match="low or high"):
         prompt_ids(tokenizer, [{"role": "user", "content": "fix it"}], reasoning_effort="medium")
+
+
+def test_spark_high_thinking_only_parses_tool_calls_after_delimiter():
+    tool = {"type": "function", "function": {"name": "read", "parameters": {}}}
+    thought_call = "<tool_call>read<arg_key>path</arg_key><arg_value>thought</arg_value></tool_call>"
+    action_call = "<tool_call>read<arg_key>path</arg_key><arg_value>action</arg_value></tool_call>"
+    reply = format_reply(thought_call + "</think>" + action_call, [tool], "abc", thinking=True)
+    assert reply["reasoning_content"] == thought_call
+    assert reply["tool_calls"][0]["function"]["arguments"] == '{"path":"action"}'
+    assert len(reply["tool_calls"]) == 1
+    truncated = format_reply(thought_call, [tool], "abc", thinking=True)
+    assert truncated == {"role": "assistant", "content": "", "reasoning_content": thought_call}
 
 
 def test_trl_adapter_retains_episode_order_and_one_reward_per_episode(episode):

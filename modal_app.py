@@ -95,6 +95,10 @@ def stage_job(spec: dict) -> dict:
     command += ["--episode-token-limit", str(spec.get("episode_token_limit", 4096))]
     command += ["--model-context-limit", str(spec.get("model_context_limit", 12288))]
     command += ["--opencode-context-limit", str(spec.get("opencode_context_limit", 12288))]
+    command += ["--agent-timeout-seconds", str(spec.get("agent_timeout_seconds", 180))]
+    command += ["--action-limit", str(spec.get("action_limit", 12))]
+    if spec.get("disable_title"):
+        command.append("--disable-title")
     if spec.get("pilot_task"):
         command += ["--pilot-task", spec["pilot_task"]]
     command += ["--turn-limit", str(spec.get("turn_limit", 768))]
@@ -167,23 +171,38 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
            checkpoint_proof: str = "", evaluation_task_ids: str = "",
            episode_token_limit: int = 4096, enable_thinking: bool = False,
            reasoning_effort: str = "high", model_context_limit: int = 12288,
-           opencode_context_limit: int = 12288):
+           opencode_context_limit: int = 12288, agent_timeout_seconds: int = 180,
+           action_limit: int = 12, disable_title: bool = False):
     if not RUN_ID.fullmatch(run_id) or not run_id.startswith(STAGE + "-"):
         raise ValueError("Run ID must match the configured stage")
     if not re.fullmatch(r"im-[A-Za-z0-9]+", workspace_image) or groups < 1:
         raise ValueError("Expected a preflighted workspace image ID and positive group count")
-    if turn_limit not in (512, 768, 2048, 4096) or episode_token_limit < turn_limit:
+    if turn_limit not in (512, 768, 2048, 4096, 8192) or episode_token_limit < turn_limit:
         raise ValueError("Invalid per-turn or per-episode generation budget")
-    if not model_context_limit >= opencode_context_limit + turn_limit:
+    if enable_thinking and model_context_limit < opencode_context_limit + turn_limit:
         raise ValueError("Model context must fit the OpenCode prompt and a full generation turn")
     if reasoning_effort not in ("low", "high"):
         raise ValueError("Spark reasoning effort must be low or high")
-    if STAGE != "eval" and enable_thinking:
-        raise ValueError("Thinking mode change is only qualified for this evaluation")
-    if STAGE == "eval" and (not enable_thinking or reasoning_effort != "high"
-                            or turn_limit < 4096 or episode_token_limit < 16384
-                            or model_context_limit < 20480 or opencode_context_limit < 16384):
-        raise ValueError("This paired diagnostic requires Spark high thinking and the frozen larger token budgets")
+    if not 180 <= agent_timeout_seconds <= 300 or not 12 <= action_limit <= 20:
+        raise ValueError("Agent time or action limit is outside the supported range")
+    if STAGE != "eval" and (enable_thinking or agent_timeout_seconds != 180
+                            or action_limit != 12 or disable_title):
+        raise ValueError("Diagnostic runtime settings are eval only")
+    config_path = Path("configs/diagnostic-eval.toml" if STAGE == "eval" and enable_thinking
+                       else "configs/experiment.toml")
+    if STAGE == "eval" and enable_thinking:
+        from spark_opencode_rl.config import load_toml
+
+        config = load_toml(config_path)
+        expected = config["paired_eval"]
+        settings = {"turn_limit": turn_limit, "episode_token_limit": episode_token_limit,
+                    "opencode_context_limit": opencode_context_limit, "model_context_limit": model_context_limit,
+                    "reasoning_effort": reasoning_effort, "agent_timeout_seconds": agent_timeout_seconds,
+                    "action_limit": action_limit, "disable_title": disable_title,
+                    "worker_seconds": seconds, "hard_timeout_seconds": HARD_TIMEOUT, "task_count": groups}
+        if (any(expected[key] != value for key, value in settings.items())
+                or checkpoint != config["model"]["checkpoint"] or evaluation_task_ids):
+            raise ValueError("Diagnostic settings must match the frozen full-schedule configuration")
     if checkpoint and not re.fullmatch(r"[a-z0-9-]+/checkpoints/\d{5}-\d{5}", checkpoint):
         raise ValueError("Checkpoint must point to a project run volume path")
     if STAGE == "eval" and not checkpoint:
@@ -261,8 +280,7 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
             "checkpoint": checkpoint, "credit_source": "operator-attestation",
             "git_revision": revision, "git_dirty": dirty,
             "split_sha256": split_sha256, "lock_sha256": hash_file(Path("uv.lock")),
-            "config_sha256": hash_file(Path("configs/diagnostic-eval.toml") if STAGE == "eval"
-                                        else Path("configs/experiment.toml")),
+            "config_sha256": hash_file(config_path),
             "qualified_tasks": qualified,
             "pilot_proof_sha256": proof_sha256,
             "qualification_sha256": qualification_sha256,
@@ -279,6 +297,9 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
             "opencode_context_limit": opencode_context_limit,
             "enable_thinking": enable_thinking,
             "reasoning_effort": reasoning_effort,
+            "agent_timeout_seconds": agent_timeout_seconds,
+            "action_limit": action_limit,
+            "disable_title": disable_title,
             "available_credit_usd": credit, "hourly_upper_bound_usd": "3.5",
             "committed_total_usd": committed_total, "committed_stage_usd": committed_stage}
     print("Spark launch " + json.dumps(spec, sort_keys=True), flush=True)

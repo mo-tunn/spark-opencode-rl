@@ -74,6 +74,8 @@ def _prepare_opencode(trial) -> None:
                    "permission": {"*": "deny", "read": "allow", "list": "allow",
                                   "glob": "allow", "grep": "allow", "edit": "allow",
                                   "bash": "allow", "todowrite": "allow"}})
+    if os.environ.get("SPARK_DISABLE_TITLE") == "1":
+        config.setdefault("agent", {}).setdefault("title", {})["disable"] = True
     agent._opencode_config = config
 
     async def verify_install(self, environment):
@@ -115,7 +117,8 @@ async def run_modal_episode(args, app, public_url: str):
             registry=app.state.registry, intercept_url=public_url,
             trials_dir=args.output / "trial", reward_key="reward", purpose="train",
             capture_level="tokens", sampling={"temperature": 1.0, "top_p": 1.0, "top_k": -1},
-            agent_step_limit=12, agent_timeout_sec=args.agent_timeout,
+            agent_step_limit=int(os.environ.get("SPARK_ACTION_LIMIT", "12")),
+            agent_timeout_sec=args.agent_timeout,
             inference=app.state.inference, on_trial_created=_prepare_opencode,
             environment_kwargs={"app_name": args.hub_app,
                                 "sandbox_timeout_secs": args.sandbox_timeout,

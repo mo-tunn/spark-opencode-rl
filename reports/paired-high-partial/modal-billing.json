@@ -1,0 +1,56 @@
+{
+  "observed_at": "2026-12-02T13:53:05.1282472Z",
+  "project_posted_usd": "8.70173381",
+  "evaluation_posted_usd": "3.88952747",
+  "evaluation_rows": [
+    {
+      "object_id": "ap-8TDTCJ5hzD8X5F5u8zyTDK",
+      "description": "spark-opencode-rl-sb-eval-20261202b",
+      "environment": "main",
+      "interval_start": "2026-12-02T00:00:00",
+      "cost": "0.07427627"
+    },
+    {
+      "object_id": "ap-BNOXRgsprzU54Mwfq2s1Qe",
+      "description": "spark-opencode-rl-sb-eval-20261202c",
+      "environment": "main",
+      "interval_start": "2026-12-02T00:00:00",
+      "cost": "0.00247877"
+    },
+    {
+      "object_id": "ap-Jt8dm4fRSiEHSzwePpWro1",
+      "description": "spark-opencode-rl",
+      "environment": "main",
+      "interval_start": "2026-12-02T00:00:00",
+      "cost": "0.59092788"
+    },
+    {
+      "object_id": "ap-V51HmM8CErZLgAjushBSYW",
+      "description": "spark-opencode-rl-sb-eval-20261202a",
+      "environment": "main",
+      "interval_start": "2026-12-02T00:00:00",
+      "cost": "0.12728752"
+    },
+    {
+      "object_id": "ap-cjI2RR1YlbItKKDbQy0naY",
+      "description": "spark-opencode-rl",
+      "environment": "main",
+      "interval_start": "2026-12-02T00:00:00",
+      "cost": "1.91851480"
+    },
+    {
+      "object_id": "ap-n6HcgoozdY0fJZxH12IbBD",
+      "description": "spark-opencode-rl",
+      "environment": "main",
+      "interval_start": "2026-12-02T00:00:00",
+      "cost": "1.13500686"
+    },
+    {
+      "object_id": "ap-pKVGsMTolhn6yOmT28CFLW",
+      "description": "spark-opencode-rl-sb-eval-20261202c",
+      "environment": "main",
+      "interval_start": "2026-12-02T00:00:00",
+      "cost": "0.04103537"
+    }
+  ]
+}

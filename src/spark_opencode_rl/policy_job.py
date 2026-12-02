@@ -39,10 +39,10 @@ def collect(args, policy, endpoint: PolicyEndpoint, engine_url: str, row: dict, 
 
     episode_id = f"{group_id}-{index}"
     start = time.monotonic()
-    required_seconds = 285 if only_score else 125
+    required_seconds = args.agent_timeout_seconds + 105 if only_score else 125
     if args.deadline - start < required_seconds:
         raise TimeoutError("Insufficient time for a fresh sandbox and teardown")
-    agent_timeout = 180 if only_score else min(180, int(args.deadline - start - 95))
+    agent_timeout = args.agent_timeout_seconds if only_score else min(180, int(args.deadline - start - 95))
     sandbox_timeout = agent_timeout + 75
     episode = {"episode_id": episode_id, "group_id": group_id, "task_id": row["id"],
               "policy": version, "seed": seed, "split": row.get("split", "train_smoke"),
@@ -62,7 +62,9 @@ def collect(args, policy, endpoint: PolicyEndpoint, engine_url: str, row: dict, 
             env = dict(os.environ, SPARK_ENGINE_URL=engine_url, SPARK_ENGINE_KEY=endpoint.key,
                        SPARK_CAPTURE_ADMIN=secrets.token_urlsafe(32),
                        SPARK_WORKSPACE_IMAGE=args.workspace_image, SPARK_TURN_LIMIT=str(args.turn_limit),
-                       SPARK_CONTEXT_LIMIT=str(args.opencode_context_limit))
+                       SPARK_CONTEXT_LIMIT=str(args.opencode_context_limit),
+                       SPARK_ACTION_LIMIT=str(args.action_limit),
+                       SPARK_DISABLE_TITLE="1" if args.disable_title else "0")
             command = [
                 "/opt/venv-broker/bin/python", "-m", "spark_opencode_rl.broker", "modal-rollout",
                 "--input", str(args.tasks / row["id"]), "--output", str(work),
@@ -237,6 +239,9 @@ def run(args) -> None:
             "opencode_context_tokens": args.opencode_context_limit,
             "max_completion_tokens": args.turn_limit,
             "max_episode_tokens": args.episode_token_limit,
+            "agent_timeout_seconds": args.agent_timeout_seconds,
+            "action_limit": args.action_limit,
+            "disable_title": args.disable_title,
             "enable_thinking": args.enable_thinking,
             "reasoning_effort": args.reasoning_effort,
             "bf16_reduced_precision_reduction": torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction,
@@ -254,11 +259,11 @@ def run(args) -> None:
         if len(rows) != args.groups:
             raise ValueError("Evaluation schedule differs from the checked holdout count")
         with endpoint.listen() as engine_url:
+            minimum_pair_seconds = 2 * (args.agent_timeout_seconds + 105) + 30
             for index, row in enumerate(rows):
-                # Both arms receive the same full 180-second agent limit.
-                if args.deadline - time.monotonic() < 600:
+                if args.deadline - time.monotonic() < minimum_pair_seconds:
                     append(args.output / "progress.jsonl", {"event": "eval_pair_budget_stop",
-                           "minimum_seconds_for_new_pair": 600,
+                           "minimum_seconds_for_new_pair": minimum_pair_seconds,
                            "unstarted_task_ids": [item["id"] for item in rows[index:]]})
                     break
                 to_seed = group_seeds(20261202, row["id"])[0]
@@ -390,10 +395,13 @@ def main() -> None:
     parser.add_argument("--evaluation-task-ids", type=Path)
     parser.add_argument("--full-precision-bf16-reduction", action="store_true")
     parser.add_argument("--pilot-task")
-    parser.add_argument("--turn-limit", type=int, default=768, choices=(512, 768, 2048, 4096))
+    parser.add_argument("--turn-limit", type=int, default=768, choices=(512, 768, 2048, 4096, 8192))
     parser.add_argument("--episode-token-limit", type=int, default=4096)
     parser.add_argument("--model-context-limit", type=int, default=12288)
     parser.add_argument("--opencode-context-limit", type=int, default=12288)
+    parser.add_argument("--agent-timeout-seconds", type=int, default=180)
+    parser.add_argument("--action-limit", type=int, default=12)
+    parser.add_argument("--disable-title", action="store_true")
     parser.add_argument("--enable-thinking", action="store_true")
     parser.add_argument("--reasoning-effort", choices=("low", "high"), default="high")
     args = parser.parse_args()

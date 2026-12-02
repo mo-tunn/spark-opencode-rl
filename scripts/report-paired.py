@@ -25,7 +25,9 @@ SAMPLING = {"temperature": 1.0, "top_p": 1.0, "top_k": -1, "repetition_penalty":
 
 def observe_attempt(run: Path, row: dict, arm: str, manifest: dict, task: dict) -> dict:
     policy = f"base:{REVISION}" if arm == "base" else f"tuned:{manifest['bf16_adapter_sha256']}"
-    if (row["policy"] != policy or row["max_agent_seconds"] != 180 or row["sandbox_timeout_seconds"] != 255
+    agent_seconds = manifest.get("agent_timeout_seconds", 180)
+    if (row["policy"] != policy or row["max_agent_seconds"] != agent_seconds
+            or row["sandbox_timeout_seconds"] != agent_seconds + 75
             or row["split"] != "test" or row["start_hash"] != task["environment_sha256"]):
         raise ValueError("Scored episode did not use the frozen arm, task environment or runtime ceilings")
     episode_id = row["episode_id"]
@@ -45,9 +47,29 @@ def observe_attempt(run: Path, row: dict, arm: str, manifest: dict, task: dict) 
     input_tokens = [len(call["sample"]["prompt_ids"]) for call in calls]
     output_tokens = [len(call["sample"]["output_ids"]) for call in calls]
     if (sum(input_tokens) != row["behavior_input_tokens"] or sum(output_tokens) != row["behavior_output_tokens"]
-            or sum(output_tokens) > 4096 or max(output_tokens) > 512
-            or any(i + o > 12288 for i, o in zip(input_tokens, output_tokens, strict=True))):
+            or sum(output_tokens) > manifest.get("max_episode_tokens", 4096)
+            or max(output_tokens) > manifest["max_completion_tokens"]
+            or any(i + o > manifest["max_context_tokens"] for i, o in zip(input_tokens, output_tokens, strict=True))):
         raise ValueError(f"Scored trace fails token totals or frozen runtime ceilings: {episode_id}")
+    length_stops = sum(call["sample"]["stop"] == "length" for call in calls)
+    if row.get("generation_calls_at_limit", length_stops) != length_stops:
+        raise ValueError(f"Engine length stops differ from episode record: {episode_id}")
+    for episode_key, manifest_key in (
+        ("enable_thinking", "enable_thinking"), ("reasoning_effort", "reasoning_effort"),
+        ("turn_token_limit", "max_completion_tokens"), ("episode_token_limit", "max_episode_tokens"),
+    ):
+        if (episode_key in row or "enable_thinking" in manifest) and row.get(episode_key) != manifest.get(manifest_key):
+            raise ValueError(f"Episode settings differ from manifest: {episode_id}, {episode_key}")
+    matched = set()
+    for turn in turns:
+        matching = [i for i, call in enumerate(calls) if i not in matched
+                    and call["sample"]["prompt_ids"] == turn["prompt_token_ids"]
+                    and call["sample"]["output_ids"] == turn["completion_token_ids"]
+                    and call["sample"]["logprobs"] == turn["per_token_logps"]]
+        if len(matching) != 1:
+            raise ValueError(f"Action turn does not uniquely match an engine call: {episode_id}")
+        matched.add(matching[0])
+    action_length_stops = sum(calls[i]["sample"]["stop"] == "length" for i in matched)
     prompt_fingerprint = hashlib.sha256(canonical_json({k: turns[0][k] for k in
         ("prompt_token_ids", "request_messages", "request_tools", "sampling_params")})).hexdigest()
     counts = assistant_tool_counts(capture)
@@ -57,6 +79,10 @@ def observe_attempt(run: Path, row: dict, arm: str, manifest: dict, task: dict) 
             "patch_sha256": hash_file(patch) if patch.is_file() else None,
             "verifier_sha256": hash_file(verifier_path) if verifier_path.is_file() else None,
             "native_tool_status": capture.get("native_tool_status"),
+            "engine_length_stops": length_stops,
+            "action_length_stops": action_length_stops,
+            "non_action_length_stops": length_stops - action_length_stops,
+            "harness_budget_stops": capture.get("budget_stop_count"),
             "model_timeout": int(row.get("finish_reason") == "model_timeout")}
 
 
@@ -83,11 +109,25 @@ def main() -> None:
     manifest = json.loads(manifest_path.read_bytes()) if manifest_path.is_file() else None
     if manifest and (manifest["stage"] != "eval" or manifest["run_id"] != launch["run_id"]
             or "L40S" not in manifest["gpu"] or manifest["workspace_image"] != launch["workspace_image"]
-            or manifest["max_completion_tokens"] != 512 or manifest["max_context_tokens"] != 12288
+            or manifest["revision"] != REVISION
             or manifest["lora_tensor_dtypes"] != ["torch.bfloat16"] or manifest["trainable_parameters"] != 0
             or manifest["bf16_reduced_precision_reduction"] is not False
             or manifest["bf16_adapter_sha256"] != launch["bf16_adapter_sha256"]):
         raise ValueError("Evaluation runtime manifest does not match the frozen BF16 experiment")
+    runtime = {
+        "max_completion_tokens": ("turn_limit", 512),
+        "max_context_tokens": ("model_context_limit", 12288),
+        "opencode_context_tokens": ("opencode_context_limit", 12288),
+        "max_episode_tokens": ("episode_token_limit", 4096),
+        "enable_thinking": ("enable_thinking", False),
+        "reasoning_effort": ("reasoning_effort", "high"),
+        "agent_timeout_seconds": ("agent_timeout_seconds", 180),
+        "action_limit": ("action_limit", 12),
+        "disable_title": ("disable_title", False),
+    }
+    if manifest and any(manifest.get(key, fallback) != launch.get(launch_key, fallback)
+                        for key, (launch_key, fallback) in runtime.items()):
+        raise ValueError("Evaluation runtime manifest differs from launch settings")
     audited_path = args.run / "evaluation-input-audit.json"
     if manifest:
         audited = json.loads(audited_path.read_bytes())
@@ -128,7 +168,8 @@ def main() -> None:
     writer.writerow(["task_id", "arm", "reward", "missing_reason", "seed", "elapsed_seconds",
                      "action_turns", "assistant_tool_calls", "assistant_tool_names", "input_tokens",
                      "output_tokens", "finish_reason", "policy", "initial_request_sha256", "trace_sha256",
-                     "patch_sha256", "verifier_sha256", "native_tool_status"])
+                     "patch_sha256", "verifier_sha256", "native_tool_status", "engine_length_stops",
+                     "action_length_stops", "non_action_length_stops", "harness_budget_stops"])
     for task in tasks:
         for arm, values in results.items():
             runs = attempts[task, arm]
@@ -145,7 +186,9 @@ def main() -> None:
                              record.get("behavior_input_tokens"), record.get("behavior_output_tokens"),
                              record.get("finish_reason"), record.get("policy"), record.get("initial_request_sha256"),
                              record.get("trace_sha256"), record.get("patch_sha256"), record.get("verifier_sha256"),
-                             json.dumps(record["native_tool_status"]) if record.get("native_tool_status") is not None else None])
+                             json.dumps(record["native_tool_status"]) if record.get("native_tool_status") is not None else None,
+                             record.get("engine_length_stops"), record.get("action_length_stops"),
+                             record.get("non_action_length_stops"), record.get("harness_budget_stops")])
         paired = (attempts[task, "base"], attempts[task, "tuned"])
         if paired[0] and paired[1] and ({a["seed"] for a in paired[0]} != {b["seed"] for b in paired[1]}):
             raise ValueError(f"Different seeds for matched task {task}")
@@ -162,6 +205,16 @@ def main() -> None:
                   "checksums_sha256": hash_file(args.run / "checksums.sha256"),
                   "invalid_tool_call_rate": None,
                   "invalid_tool_call_rate_missing_reason": "OpenCode status=error does not distinguish invalid parameters from tool execution failures"})
+    stats["runtime"] = {key: manifest.get(key, fallback) for key, (_, fallback) in runtime.items()} if manifest else None
+    stats["stop_counts_scored"] = {}
+    for arm in results:
+        scored_rows = [row for task in tasks for row in attempts[task, arm] if row["scored"]]
+        stats["stop_counts_scored"][arm] = {
+            key: sum(row[key] for row in scored_rows) if scored_rows and all(
+                row.get(key) is not None for row in scored_rows) else None
+            for key in ("engine_length_stops", "action_length_stops", "non_action_length_stops",
+                        "harness_budget_stops", "model_timeout")
+        }
     for subset, include in (
         ("paired", [task for task in tasks if all(results[arm][task] is not None for arm in results)]),
         ("both_pass", [task for task in tasks if all(results[arm][task] == 1 for arm in results)]),

@@ -3,9 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 
-# Unused training allocation was moved to the matched evaluation twice, while
-# preserving the original 30 USD total and 3 USD reserve.
-STAGE_LIMITS = {"pilot": Decimal(3), "train": Decimal(13), "eval": Decimal(11)}
+STAGE_LIMITS = {"pilot": Decimal(3), "train": Decimal(20), "eval": Decimal(4)}
 RESERVE = Decimal(3)
 AUTOMATION_LIMIT = Decimal(27)
 

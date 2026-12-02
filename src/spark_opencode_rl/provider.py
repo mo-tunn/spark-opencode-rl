@@ -40,7 +40,12 @@ def convert_value(value: str, declared_type: str) -> object:
             return value
 
 
-def format_reply(text: str, tools: list[dict], response_id: str) -> dict:
+def format_reply(text: str, tools: list[dict], response_id: str, *, thinking: bool = False) -> dict:
+    reasoning = None
+    if thinking:
+        # The Spark template opens the thinking block in the prompt.
+        reasoning, delimiter, content = text.partition("</think>")
+        text = content if delimiter else ""
     schemas = {tool["function"]["name"]: tool["function"].get("parameters", {})
                for tool in tools}
     calls = []
@@ -67,6 +72,8 @@ def format_reply(text: str, tools: list[dict], response_id: str) -> dict:
         return ""
 
     reply = {"role": "assistant", "content": TOOL_BLOCK.sub(extract, text)}
+    if reasoning:
+        reply["reasoning_content"] = reasoning
     if calls:
         reply["tool_calls"] = calls
     return reply
@@ -84,7 +91,7 @@ class EngineReply:
 class SparkChat:
     """Buffered OpenAI Chat engine for a trusted OpenEnv capture broker."""
 
-    def __init__(self, policy, tokenizer, *, revision: str, context_limit: int = 20480,
+    def __init__(self, policy, tokenizer, *, revision: str, context_limit: int = 12288,
                  turn_limit: int = 768, enable_thinking: bool = False,
                  reasoning_effort: str = "high"):
         self.policy = policy
@@ -130,7 +137,7 @@ class SparkChat:
                                max_new_tokens=min(maximum, self.turn_limit, available),
                                context_limit=self.context_limit)
             elapsed = time.monotonic() - started
-        message = format_reply(generated.text, tools, request_id)
+        message = format_reply(generated.text, tools, request_id, thinking=self.enable_thinking)
         finish = "tool_calls" if message.get("tool_calls") and generated.stop == "stop" else generated.stop
         output = {"index": 0, "message": message, "finish_reason": finish, "logprobs": None}
         if request.get("return_token_ids"):
