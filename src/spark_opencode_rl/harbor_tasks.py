@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import shutil
+from collections.abc import Sequence
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -16,14 +17,26 @@ WORKSPACE_SENTINEL = "spark-project-workspace:1"
 SMOKE_TASK = "py-air-quality--pm25-breakpoint"
 
 
-def verify_packaged_split(root: Path, expected_manifest_sha256: str, split: str) -> dict:
+def verify_packaged_split(root: Path, expected_manifest_sha256: str, split: str,
+                          task_ids: Sequence[str] | None = None) -> dict:
     manifest_path = root / "input_manifest.json"
     if manifest_path.is_symlink() or hash_file(manifest_path) != expected_manifest_sha256:
         raise ValueError("Packaged input manifest differs from the frozen split")
     manifest = json.loads(manifest_path.read_bytes())
-    selected = [row for row in manifest["tasks"] if row["split"] == split]
-    if not selected or len(selected) != len({row["id"] for row in selected}):
+    split_rows = [row for row in manifest["tasks"] if row["split"] == split]
+    if not split_rows or len(split_rows) != len({row["id"] for row in split_rows}):
         raise ValueError("Packaged split has missing or duplicate tasks")
+    if task_ids is None:
+        selected = split_rows
+    else:
+        requested = list(task_ids)
+        known = {row["id"] for row in split_rows}
+        if (not requested or len(requested) != len(set(requested))
+                or set(requested) - known
+                or requested != [row["id"] for row in split_rows if row["id"] in set(requested)]):
+            raise ValueError("Requested task IDs must be a unique, ordered subset of the frozen split")
+        by_id = {row["id"]: row for row in split_rows}
+        selected = [by_id[task_id] for task_id in requested]
     receipts = []
     for row in selected:
         task_id = row["id"]

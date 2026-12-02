@@ -203,6 +203,16 @@ def run(args) -> None:
             raise ValueError("Loaded GPU adapter differs from the independently checked BF16 tensors")
     manifest = json.loads((args.tasks / "input_manifest.json").read_bytes())
     rows = [row for row in manifest["tasks"] if row["split"] == ("test" if args.stage == "eval" else "train")]
+    if args.stage == "eval" and args.evaluation_task_ids:
+        requested = json.loads(args.evaluation_task_ids.read_bytes())
+        available = {row["id"] for row in rows}
+        if (not isinstance(requested, list) or not requested
+                or any(not isinstance(task_id, str) for task_id in requested)
+                or len(requested) != len(set(requested)) or set(requested) - available
+                or requested != [row["id"] for row in rows if row["id"] in set(requested)]):
+            raise ValueError("Evaluation task IDs must be a unique, ordered subset of frozen test")
+        by_id = {row["id"]: row for row in rows}
+        rows = [by_id[task_id] for task_id in requested]
     if args.stage == "train":
         qualified = set(json.loads(args.qualified_tasks.read_bytes()))
         rows = [row for row in rows if row["id"] in qualified]
@@ -357,6 +367,7 @@ def main() -> None:
     parser.add_argument("--resume-state", type=Path)
     parser.add_argument("--expected-eval-adapter")
     parser.add_argument("--qualified-tasks", type=Path)
+    parser.add_argument("--evaluation-task-ids", type=Path)
     parser.add_argument("--full-precision-bf16-reduction", action="store_true")
     parser.add_argument("--pilot-task")
     parser.add_argument("--turn-limit", type=int, default=768, choices=(512, 768))

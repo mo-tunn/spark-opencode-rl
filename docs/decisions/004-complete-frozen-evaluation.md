@@ -1,0 +1,9 @@
+# ADR 004. Complete the frozen holdout suffix
+
+After the original paired worker reached its 3,600-second ceiling, 18 of 30 frozen test tasks had scores for both arms. The user requested scoring the remaining 12 tasks on the existing, independently reloaded final checkpoint to improve coverage. This is a continuation of that checkpoint comparison, not a new training run or a model-selection pass.
+
+The continuation uses only the exact unstarted suffix recorded in the sealed first-run report. It keeps the pinned base, final BF16 adapter digest, task order, per-task seed derivation, OpenCode settings, 180-second arm limit, tool configuration and verifier unchanged. It does not repeat already scored tasks, modify weights, inspect failures to tune the policy, or use these outcomes for training. The two sealed task tables are merged only if their IDs form the exact frozen 30-task schedule and all runtime/checkpoint hashes match.
+
+The initial evaluation's conservative resource bound is 2.9557079526731944 USD. The additional 12 pairs receive up to 4,440 worker seconds; at the 3.50 USD/hour composite ceiling, plus 0.25 USD fixed cost and 120 seconds cleanup, the conservative maximum for the continuation is 4.6834 USD. The evaluation stage ceiling is raised from 4 to 8 USD by transferring 4 USD from the unused training allocation (20 to 16). Pilot 3, training 16, evaluation 8 and reserve 3 still sum to the original 30 USD. The automatic spending ceiling remains 27 USD and the reserve remains 3 USD. The operator attested 23 USD remained; the Modal CLI provides posted usage but no live balance.
+
+The continuation's unscored IDs are frozen in `artifacts/eval-20261202a-launch/eval-remaining-task-ids.json`. The stage runner verifies this ordered subset against the original split manifest locally and remotely before starting OpenCode. A partial or timed-out continuation remains partial and is reported as such.

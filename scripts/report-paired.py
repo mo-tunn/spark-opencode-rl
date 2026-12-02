@@ -72,7 +72,13 @@ def main() -> None:
         raise ValueError("Evaluation and frozen split do not match")
     status = json.loads((args.run / "state.json").read_bytes())
     test_entries = {row["id"]: row for row in json.loads(args.split.read_bytes())["tasks"] if row["split"] == "test"}
-    tasks = list(test_entries)
+    full_schedule = list(test_entries)
+    tasks = launch.get("evaluation_task_ids", full_schedule)
+    if (not isinstance(tasks, list) or not tasks or len(tasks) != len(set(tasks))
+            or set(tasks) - set(test_entries)
+            or tasks != [task for task in full_schedule if task in set(tasks)]
+            or len(tasks) != launch["groups"]):
+        raise ValueError("Evaluation schedule is not an ordered subset of the frozen test split")
     manifest_path = args.run / "manifest.json"
     manifest = json.loads(manifest_path.read_bytes()) if manifest_path.is_file() else None
     if manifest and (manifest["stage"] != "eval" or manifest["run_id"] != launch["run_id"]
@@ -86,8 +92,8 @@ def main() -> None:
     if manifest:
         audited = json.loads(audited_path.read_bytes())
         digest = audited.pop("payload_sha256")
-        expected_rows = [{key: entry[key] for key in ("id", "instruction_sha256", "task_config_sha256",
-                         "environment_sha256", "verifier_sha256")} for entry in test_entries.values()]
+        expected_rows = [{key: test_entries[task][key] for key in ("id", "instruction_sha256", "task_config_sha256",
+                         "environment_sha256", "verifier_sha256")} for task in tasks]
         if (digest != launch["evaluation_payload_sha256"] or digest != hashlib.sha256(canonical_json(audited)).hexdigest()
                 or audited["split"] != "test" or audited["manifest_sha256"] != launch["split_sha256"]
                 or audited["task_count"] != len(tasks) or audited["tasks"] != expected_rows):

@@ -81,6 +81,8 @@ def test_credit_and_absolute_job_budget():
         replace(pilot, verified_credit=None).timeout_seconds()
     with pytest.raises(ValueError, match="No execution time"):
         replace(pilot, verified_credit=Decimal(3)).timeout_seconds()
+    completion = Budget("eval", Decimal(23), Decimal("13.415708"), Decimal("2.955708"), Decimal("3.5"))
+    assert completion.timeout_seconds() >= 4530
 
 
 def test_paired_statistics_and_missing():
@@ -188,6 +190,10 @@ def test_packaged_task_audit_preserves_frozen_manifest_order_and_bytes(tmp_path)
         "environment_sha256": env_hash, "verifier_sha256": digest_tree(task / "tests")}]}))
     receipt = verify_packaged_split(root, hash_file(manifest), "test")
     assert receipt["task_count"] == 1 and receipt["tasks"][0]["environment_sha256"] == env_hash
+    subset = verify_packaged_split(root, hash_file(manifest), "test", [task.name])
+    assert subset["payload_sha256"] == receipt["payload_sha256"]
+    with pytest.raises(ValueError, match="ordered subset"):
+        verify_packaged_split(root, hash_file(manifest), "test", ["not-in-frozen-split"])
     (task / "tests/test_check.py").write_text("edited verifier")
     with pytest.raises(ValueError, match="verifier_sha256"):
         verify_packaged_split(root, hash_file(manifest), "test")

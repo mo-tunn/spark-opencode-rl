@@ -83,6 +83,10 @@ def stage_job(spec: dict) -> dict:
         selection = root / "qualified_tasks.json"
         atomic_write(selection, canonical_json(spec["qualified_tasks"]))
         command += ["--qualified-tasks", str(selection)]
+    if spec.get("evaluation_task_ids"):
+        selection = root / "evaluation-task-ids.json"
+        atomic_write(selection, canonical_json(spec["evaluation_task_ids"]))
+        command += ["--evaluation-task-ids", str(selection)]
     if spec.get("full_precision_bf16_reduction"):
         command.append("--full-precision-bf16-reduction")
     if spec.get("pilot_task"):
@@ -97,7 +101,8 @@ def stage_job(spec: dict) -> dict:
                 status["failure"] = "Remote evaluation adapter differs from the locally reloaded checkpoint"
                 return status
             try:
-                audited = verify_packaged_split(Path("/opt/tasks"), spec["split_sha256"], "test")
+                audited = verify_packaged_split(Path("/opt/tasks"), spec["split_sha256"], "test",
+                                                spec.get("evaluation_task_ids"))
                 if audited["payload_sha256"] != spec["evaluation_payload_sha256"] or audited["task_count"] != spec["groups"]:
                     raise ValueError("Evaluation task payload differs from the local launch audit")
             except (OSError, ValueError) as error:
@@ -153,7 +158,7 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
            committed_total: str = "0", committed_stage: str = "0", groups: int = 2,
            checkpoint: str = "", pilot_proof: str = "", qualification: str = "",
            full_precision_bf16_reduction: bool = False, pilot_task: str = "", turn_limit: int = 768,
-           checkpoint_proof: str = ""):
+           checkpoint_proof: str = "", evaluation_task_ids: str = ""):
     if not RUN_ID.fullmatch(run_id) or not run_id.startswith(STAGE + "-"):
         raise ValueError("Run ID must match the configured stage")
     if not re.fullmatch(r"im-[A-Za-z0-9]+", workspace_image) or groups < 1:
@@ -200,9 +205,11 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
         checkpoint_proof_sha256 = hash_file(proof_path)
         adapter_file_sha256 = final["adapter_file_sha256"]
         bf16_adapter_sha256 = final["bf16_adapter_sha256"]
-        audited = verify_packaged_split(Path(".cache/modal/tasks"), split_sha256, "test")
-        if audited["task_count"] != groups:
-            raise ValueError("Evaluation count does not match the frozen test list")
+        all_test_ids = [row["id"] for row in resolved["tasks"] if row["split"] == "test"]
+        selected_ids = json.loads(Path(evaluation_task_ids).read_bytes()) if evaluation_task_ids else all_test_ids
+        if not isinstance(selected_ids, list) or not selected_ids or groups != len(selected_ids):
+            raise ValueError("Evaluation group count must match a nonempty task-ID selection")
+        audited = verify_packaged_split(Path(".cache/modal/tasks"), split_sha256, "test", selected_ids)
         evaluation_payload_sha256 = audited["payload_sha256"]
     if pilot_task:
         from spark_opencode_rl.harbor_tasks import SMOKE_TASK
@@ -243,6 +250,7 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
             "adapter_file_sha256": adapter_file_sha256,
             "bf16_adapter_sha256": bf16_adapter_sha256,
             "evaluation_payload_sha256": evaluation_payload_sha256,
+            "evaluation_task_ids": selected_ids if STAGE == "eval" else None,
             "full_precision_bf16_reduction": full_precision_bf16_reduction,
             "pilot_task": pilot_task,
             "turn_limit": turn_limit,
