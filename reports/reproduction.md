@@ -64,3 +64,14 @@ After evaluation has ended and the exact app is idle, use `scripts/report-paired
 python scripts/report-paired.py artifacts/<eval-run-id>
 uv run --locked --no-default-groups --with matplotlib==3.10.8 python scripts/plot-paired.py
 ```
+
+After the controller has written its terminal result, capture application and container closure from the authenticated Modal CLI, and produce the joined report. The join rechecks both sealed file inventories, the adapter and training-state hashes, the evaluation launch binding, and task-level scores before rendering the aggregate result. Hourly posted usage and estimated execution costs remain separate. The CLI does not expose current credit.
+
+```powershell
+$result='artifacts/eval-20261202a-launch/controller-result.json'
+$closure='artifacts/eval-20261202a-launch/closure.json'
+./scripts/capture-modal-closure.ps1 -ControllerResult $result -Output $closure
+python scripts/report-final.py $result --closure $closure
+```
+
+The outputs are `reports/main_results.md` and `reports/main_results.json`, with the sealed task table in `reports/paired/tasks.csv`. A missing closure snapshot or missing app evidence does not imply that resources were stopped.
