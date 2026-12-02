@@ -7,7 +7,7 @@
       "status": "PASS",
       "commands": ["uv lock --check", "uv run --locked --python 3.12 pytest -q", "python -m spark_opencode_rl prepare-data", "python -m modal app list --json"],
       "evidence": ["artifacts/local-preflight/pytest-result.json", "artifacts/train-20261202a-launch/pytest-lineage.log", "artifacts/local-preflight/modal-cli.json", "data/split_manifest.json"],
-      "passed_tests": 24
+      "passed_tests": 26
     },
     "G1": {
       "status": "PASS",

@@ -19,6 +19,19 @@ tools="$root/.cache/tools"
 bwrap="$tools/bwrap/usr/bin/bwrap"
 llama="$tools/llama/llama-b12902/llama-server"
 model="$root/.cache/models/Spark-X2.6-1.7B-Q4_K_M.gguf"
+model_kind="upstream_q4"
+model_digest="7abd9859c10924be3c583945456fa9b25d0569484876105a7b7376f7938fffb7"
+if [[ -n "${4:-}" ]]; then
+  [[ "$mode" = all && "${5:-}" =~ ^[0-9a-f]{64}$ ]] || { echo "Specify the exported GGUF and its SHA-256" >&2; exit 2; }
+  model=$(realpath --canonicalize-existing -- "$4")
+  [[ "$model" == "$root/artifacts/"*.gguf && -f "$model" ]] || { echo "Use a GGUF inside artifacts/" >&2; exit 2; }
+  model_kind="local_export"
+  model_digest=$5
+fi
+if [[ "$mode" = all ]]; then
+  actual_digest=$(sha256sum -- "$model")
+  [[ "${actual_digest%% *}" == "$model_digest" ]] || { echo "GGUF SHA-256 mismatch" >&2; exit 2; }
+fi
 dataset="$root/.cache/dataset-lf"
 python3 - "$task_id" <<'PY'
 import json
@@ -34,7 +47,8 @@ task="$dataset/tasks/$task_id"
 out="$root/artifacts/local-smoke-$(date -u +%Y%m%dT%H%M%SZ)-$$"
 mkdir -p "$out"
 echo "Evidence: $out"
-printf '{"task_id": "%s", "seed": %s, "context": 12288}\n' "$task_id" "$seed" > "$out/local_config.json"
+printf '{"task_id": "%s", "seed": %s, "context": 12288, "gpu_layers": 0, "gguf_kind": "%s", "gguf_sha256": "%s"}\n' \
+  "$task_id" "$seed" "$model_kind" "$model_digest" > "$out/local_config.json"
 
 common=(
   "$bwrap" --unshare-all --die-with-parent --new-session --clearenv
@@ -146,4 +160,22 @@ printf '%s\n' "$status" > "$out/opencode.exit"
 diff -ru "$task/environment/workdir" "$out/agent" > "$out/agent.diff" || [ "$?" -eq 1 ]
 reward=$(verify_workspace "$out/agent" "$out/agent-result")
 printf '{"opencode_exit": %s, "reward": %s}\n' "$status" "$reward" | tee "$out/result.json"
+python3 - "$out/llama.log" "/proc/$server/status" "$out/local_performance.json" <<'PY'
+import json
+import re
+import sys
+from pathlib import Path
+
+log = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+proc = Path(sys.argv[2])
+memory = re.search(r"^VmHWM:\s+(\d+) kB$", proc.read_text(), re.MULTILINE) if proc.is_file() else None
+decode = [(float(ms), int(n)) for ms, n in re.findall(r"(?<!prompt\s)(?<!\w)eval time\s*=\s*([\d.]+) ms /\s*(\d+) (?:runs|tokens)", log)]
+seconds = sum(ms for ms, _ in decode) / 1000
+tokens = sum(n for _, n in decode)
+Path(sys.argv[3]).write_text(json.dumps({"schema_version": 1, "mode": "cpu", "gpu_layers": 0,
+    "gpu_vram_peak_mib": None, "server_peak_rss_kib": int(memory[1]) if memory else None,
+    "decode_reports": len(decode), "decode_seconds": seconds if decode else None,
+    "decode_tokens": tokens if decode else None, "decode_tokens_per_second": tokens / seconds if seconds else None},
+    sort_keys=True) + "\n", encoding="utf-8")
+PY
 [[ "$status" = 0 ]]

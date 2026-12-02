@@ -75,3 +75,25 @@ python scripts/report-final.py $result --closure $closure
 ```
 
 The outputs are `reports/main_results.md` and `reports/main_results.json`, with the sealed task table in `reports/paired/tasks.csv`. A missing closure snapshot or missing app evidence does not imply that resources were stopped.
+
+### Optional local merged BF16 and GGUF
+
+These steps require a measured paired BF16 result and CLI-confirmed teardown. They load the same final evaluated adapter in the locked CPU policy environment. The BF16 merge preserves the pinned Spark config, remote code, tokenizer and standalone Jinja template. Before saving, it checks three fixed non-holdout token sequences against the unmerged adapted model (mean absolute log probability error ≤ 0.03, maximum ≤ 0.10). The reload command requires matching prompts and reproduces the merged probes in a separate process. These checks do not measure held-out GGUF performance.
+
+```powershell
+$env:PYTHONPATH='src'
+$env:HF_HUB_OFFLINE='1'
+$env:TRANSFORMERS_OFFLINE='1'
+$env:HF_MODULES_CACHE=(Join-Path (Get-Location) '.cache/hf-model-modules')
+$policy='.venv-policy/Scripts/python.exe'
+$merged='artifacts/export-final-bf16'
+$reload='artifacts/export-final-bf16-reload.json'
+& $policy scripts/export-bf16.py --output $merged
+& $policy scripts/export-bf16.py --output $merged --reload-proof $reload
+git clone --depth 1 --branch b12902 --single-branch https://github.com/ggml-org/llama.cpp.git .cache/tools/llama-source-b12902
+& $policy scripts/export-gguf.py $merged --reload-proof $reload --output artifacts/export-final-q8
+$gguf=Get-Content artifacts/export-final-q8/gguf.json -Raw | ConvertFrom-Json
+wsl -d Ubuntu -- bash scripts/local-smoke.sh all 20261201 py-air-quality--pm25-breakpoint "artifacts/export-final-q8/$($gguf.gguf_name)" $gguf.gguf_sha256
+```
+
+The converter command requires the exact b12902 source revision. Omit the clone if that clean checkout already exists. The default exports Q8_0 directly; `--quantization Q4_K_M` converts from merged BF16 with the pinned WSL binary. The smoke takes the checked GGUF hash, uses a training-side task and the real OpenCode client, and records CPU peak server RSS and measured decode throughput. The pinned Linux smoke binary runs with zero GPU layers; local VRAM is unmeasured by this command.
