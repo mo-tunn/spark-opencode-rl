@@ -1,0 +1,26 @@
+[model]
+repository = "XHToken/Spark-X2.6-1.7B"
+revision = "0e60633b345b19ba9f56ed1fda197acd271e8546"
+precision = "bf16"
+training_run = "train-20261202b"
+
+[paired_eval]
+arms = ["base", "tuned"]
+checkpoint_rule = "highest sealed continuation checkpoint with independent reload proof"
+task_count = 30
+split_sha256 = "af6a48f7c10c6ec8591730a2cddfa159d9fe106ed7a5e899ee785ebda29f1e73"
+payload_sha256 = "d20f6b599b5ad7f59eb400bd3d0bff7441c26d8b75bc48b17b08a77e0da6e266"
+seed = 20261202
+opencode_version = "1.19.6"
+thinking = true
+reasoning_effort = "high"
+temperature = 1.0
+top_p = 1.0
+top_k = 0
+turn_tokens = 8192
+episode_tokens = 24576
+opencode_context_tokens = 24576
+model_context_tokens = 32768
+agent_timeout_seconds = 300
+action_limit = 20
+disable_title = true

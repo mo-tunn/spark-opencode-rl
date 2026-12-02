@@ -10,3 +10,5 @@ artifacts/*
 !artifacts/.gitkeep
 *.safetensors
 *.gguf
+kaggle.json
+kaggle (*).json
