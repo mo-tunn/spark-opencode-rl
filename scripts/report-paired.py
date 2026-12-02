@@ -56,6 +56,7 @@ def observe_attempt(run: Path, row: dict, arm: str, manifest: dict, task: dict) 
             "initial_request_sha256": prompt_fingerprint, "trace_sha256": hash_file(trace_path),
             "patch_sha256": hash_file(patch) if patch.is_file() else None,
             "verifier_sha256": hash_file(verifier_path) if verifier_path.is_file() else None,
+            "native_tool_status": capture.get("native_tool_status"),
             "model_timeout": int(row.get("finish_reason") == "model_timeout")}
 
 
@@ -100,7 +101,7 @@ def main() -> None:
     writer.writerow(["task_id", "arm", "reward", "missing_reason", "seed", "elapsed_seconds",
                      "action_turns", "assistant_tool_calls", "assistant_tool_names", "input_tokens",
                      "output_tokens", "finish_reason", "policy", "initial_request_sha256", "trace_sha256",
-                     "patch_sha256", "verifier_sha256"])
+                     "patch_sha256", "verifier_sha256", "native_tool_status"])
     for task in tasks:
         for arm, values in results.items():
             runs = attempts[task, arm]
@@ -115,7 +116,8 @@ def main() -> None:
                              json.dumps(record["assistant_tool_names"]) if scored else None,
                              record.get("behavior_input_tokens"), record.get("behavior_output_tokens"),
                              record.get("finish_reason"), record.get("policy"), record.get("initial_request_sha256"),
-                             record.get("trace_sha256"), record.get("patch_sha256"), record.get("verifier_sha256")])
+                             record.get("trace_sha256"), record.get("patch_sha256"), record.get("verifier_sha256"),
+                             json.dumps(record["native_tool_status"]) if record.get("native_tool_status") is not None else None])
         paired = (attempts[task, "base"], attempts[task, "tuned"])
         if paired[0] and paired[1] and ({a["seed"] for a in paired[0]} != {b["seed"] for b in paired[1]}):
             raise ValueError(f"Different seeds for matched task {task}")
@@ -129,7 +131,7 @@ def main() -> None:
                   "bf16_adapter_sha256": launch.get("bf16_adapter_sha256"),
                   "checksums_sha256": hash_file(args.run / "checksums.sha256"),
                   "invalid_tool_call_rate": None,
-                  "invalid_tool_call_rate_missing_reason": "No consistent native tool status field in capture"})
+                  "invalid_tool_call_rate_missing_reason": "OpenCode status=error does not distinguish invalid parameters from tool execution failures"})
     for subset, include in (
         ("paired", [task for task in tasks if all(results[arm][task] is not None for arm in results)]),
         ("both_pass", [task for task in tasks if all(results[arm][task] == 1 for arm in results)]),
@@ -159,6 +161,19 @@ def main() -> None:
             tool_stats[arm] = {"episodes": len(rows), "action_turns": turns, "calls_by_type": dict(types),
                                "calls_per_action_turn": sum(types.values()) / turns if turns else None}
         stats[subset + "_tool_counts"] = tool_stats
+        status_tasks = [task for task in include if all(next(
+            row for row in attempts[task, arm] if row["scored"]
+        ).get("native_tool_status") is not None for arm in ("base", "tuned"))]
+        status_metrics = {}
+        for arm in ("base", "tuned"):
+            status_rows = [next(row for row in attempts[task, arm] if row["scored"])["native_tool_status"]
+                           for task in status_tasks]
+            errors = sum(row["error"] for row in status_rows)
+            known = errors + sum(row["completed"] for row in status_rows)
+            status_metrics[arm] = {"errors": errors if status_rows else None,
+                                   "observed_terminal_calls": known if status_rows else None,
+                                   "native_tool_error_rate": errors / known if known else None}
+        stats[subset + "_native_tool_status"] = {"paired_n": len(status_tasks), **status_metrics}
     atomic_write(args.output / "summary.json", canonical_json(stats))
     atomic_write(args.output / "tasks.csv", table.getvalue().encode())
     print(canonical_json(stats).decode())

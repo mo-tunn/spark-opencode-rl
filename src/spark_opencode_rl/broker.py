@@ -13,6 +13,7 @@ from pathlib import Path
 from types import MethodType
 
 from .config import atomic_write, canonical_json
+from .episode_metrics import native_tool_status
 from .harbor_tasks import stage_task
 
 def candidate_patch(base: Path, candidate: Path) -> str:
@@ -171,6 +172,13 @@ def main() -> None:
             with modal.forward(port) as tunnel:
                 result = asyncio.run(run_modal_episode(args, app, tunnel.url.rstrip("/")))
         payload = result.model_dump(mode="json", exclude={"session_id", "task_id"})
+        try:
+            trial_root = (args.output / "trial").resolve()
+            native_logs = [path for path in trial_root.glob("*/agent/opencode.txt")
+                           if path.resolve().is_relative_to(trial_root)]
+            payload["native_tool_status"] = native_tool_status(native_logs[0]) if len(native_logs) == 1 else None
+        except (OSError, RuntimeError):
+            payload["native_tool_status"] = None
         encoded = canonical_json(payload)
         sensitive = (result.session_id, os.environ["SPARK_ENGINE_KEY"], os.environ["SPARK_CAPTURE_ADMIN"])
         if any(value and value.encode() in encoded for value in sensitive):

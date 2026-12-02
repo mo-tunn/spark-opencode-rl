@@ -177,6 +177,25 @@ def test_assistant_tool_count_uses_emitted_calls_and_ignores_catalog_size():
     ]}) == {"bash": 1, "read": 1}
 
 
+def test_native_tool_metric_keeps_no_arguments_or_raw_error(tmp_path):
+    import json
+    from spark_opencode_rl.episode_metrics import native_tool_status
+
+    events = [
+        {"type": "tool_use", "part": {"type": "tool", "callID": "a", "state": {"status": "running"}}},
+        {"type": "tool_use", "part": {"type": "tool", "callID": "a", "state": {
+            "status": "error", "input": {"key": "ignore this"}, "error": "untrusted diagnostic",
+            "time": {"start": 12, "end": 47}}}},
+        {"type": "tool_use", "part": {"type": "tool", "callID": "b", "state": {"status": "completed"}}},
+        {"type": "step_finish"},
+    ]
+    log = tmp_path / "opencode.txt"
+    log.write_text("some CLI diagnostic\n" + "\n".join(json.dumps(row) for row in events))
+    assert native_tool_status(log) == {"observed": 2, "completed": 1, "error": 1, "without_terminal_status": 0,
+                                       "timed_calls": 1, "sum_duration_ms": 35.0}
+    assert native_tool_status(tmp_path / "not-captured.txt") is None
+
+
 def test_forked_turn_rows_use_one_quarter_weight_per_episode(episode):
     fork = replace(episode.turns[-1], prompt=(4, 5, 99, 7, 8, 9))
     varied = replace(episode, turns=(episode.turns[0], fork))
