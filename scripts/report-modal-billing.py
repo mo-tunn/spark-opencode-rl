@@ -23,14 +23,16 @@ def main() -> None:
     rows = []
     costs: dict[str, Decimal] = defaultdict(Decimal)
     for row in billing:
-        name = row["Description"]
+        # CLI 1.4 emits display headings; CLI 1.6 emits snake case keys.
+        row = {key.lower().replace(" ", "_"): value for key, value in row.items()}
+        name = row["description"]
         if not isinstance(name, str) or not name.startswith("spark-opencode-rl"):
             continue
-        cost = Decimal(str(row["Cost"]))
-        object_id = row["Object ID"]
+        cost = Decimal(str(row["cost"]))
+        object_id = row["object_id"]
         costs[object_id] += cost
         rows.append({"object_id": object_id, "description": name,
-                     "interval_start": row["Interval Start"], "usd": str(cost)})
+                     "interval_start": row["interval_start"], "usd": str(cost)})
     record = {
         "schema_version": 1, "observed_at_utc": observed_at.isoformat(),
         "profile": "metekizilcik", "cli_command": "python -m modal billing report --start 2026-12-01 --resolution h --json",
