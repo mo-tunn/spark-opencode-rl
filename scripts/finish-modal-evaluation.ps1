@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)]
-    [ValidatePattern('^(eval|train)-[a-z0-9][a-z0-9-]{5,44}$')]
+    [ValidatePattern('^(eval|train|pilot)-[a-z0-9][a-z0-9-]{5,44}$')]
     [string] $RunId,
     [Parameter(Mandatory)]
     [ValidatePattern('^ap-[A-Za-z0-9]+$')]
@@ -76,8 +76,20 @@ if ($LASTEXITCODE -eq 0) {
     } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath "$launch/billing-at-close.json" -Encoding utf8
 }
 
-& "$PSScriptRoot/modal-ops.ps1" -Action fetch -RunId $RunId -ResumeFetch
-if ($LASTEXITCODE -ne 0) { throw 'Could not fetch and verify the sealed run.' }
+$fetched = $false
+for ($attempt = 0; $attempt -lt 3; $attempt++) {
+    try {
+        & "$PSScriptRoot/modal-ops.ps1" -Action fetch -RunId $RunId -ResumeFetch -Transfers 3
+        if ($LASTEXITCODE -eq 0) {
+            $fetched = $true
+            break
+        }
+    } catch {
+        Write-Warning $_.Exception.Message
+    }
+    if ($attempt -lt 2) { Start-Sleep -Seconds 15 }
+}
+if (!$fetched) { throw 'Could not fetch and verify the sealed run.' }
 if ($stage -eq 'eval') {
     & $cli scripts/report-paired.py "artifacts/$RunId" --output "reports/$RunId"
     if ($LASTEXITCODE -ne 0) { throw 'Could not verify the paired evaluation report.' }
@@ -92,7 +104,13 @@ if ($stage -eq 'eval') {
         $env:HF_MODULES_CACHE = (Join-Path (Get-Location) '.cache/hf-model-modules')
         $env:OMP_NUM_THREADS = '8'
         $env:MKL_NUM_THREADS = '8'
-        & .venv-policy/Scripts/python.exe scripts/check-rl-checkpoint.py $latest.FullName --output "$launch/final-checkpoint-proof.json"
+        $proofOptions = @('--output', "$launch/final-checkpoint-proof.json")
+        if ($stage -eq 'pilot') {
+            $proofOptions += @('--pilot-result', "artifacts/$RunId/policy_result.json")
+        }
+        & .venv-policy/Scripts/python.exe scripts/check-rl-checkpoint.py $latest.FullName @proofOptions
         if ($LASTEXITCODE -ne 0) { throw 'Could not reload the final continuation checkpoint.' }
+    } elseif ($stage -eq 'pilot') {
+        throw 'Qualification ended without an optimizer checkpoint.'
     }
 }
