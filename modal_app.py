@@ -148,6 +148,8 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
         raise ValueError("Checkpoint must point to a project run volume path")
     if STAGE == "eval" and not checkpoint:
         raise ValueError("Paired evaluation requires a real committed RL checkpoint")
+    proof_sha256 = None
+    qualification_sha256 = None
     if STAGE != "pilot":
         if not pilot_proof:
             raise ValueError("Main jobs require fetched pilot proof")
@@ -158,6 +160,7 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
             raise ValueError("Numerical reduction setting differs from the qualified pilot")
         if evidence.get("turn_limit", 768) != turn_limit:
             raise ValueError("Turn budget differs from the qualified pilot")
+        proof_sha256 = hash_file(Path(pilot_proof))
     split_path = Path("data/split_manifest.json")
     resolved = json.loads(split_path.read_bytes())
     if pilot_task:
@@ -180,6 +183,7 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
                      if row["split"] == "train" and row["id"] in accepted]
         if not qualified:
             raise ValueError("No training task passed all verifier controls")
+        qualification_sha256 = hash_file(Path(qualification))
     available = check_launch(STAGE, seconds, credit, committed_total, committed_stage)
     if seconds < 180 or seconds + 45 > HARD_TIMEOUT or HARD_TIMEOUT > available:
         raise ValueError(f"Execution/worker timeout exceeds budget. Maximum hard timeout {available} s")
@@ -192,6 +196,8 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
             "split_sha256": hash_file(split_path), "lock_sha256": hash_file(Path("uv.lock")),
             "config_sha256": hash_file(Path("configs/experiment.toml")),
             "qualified_tasks": qualified,
+            "pilot_proof_sha256": proof_sha256,
+            "qualification_sha256": qualification_sha256,
             "full_precision_bf16_reduction": full_precision_bf16_reduction,
             "pilot_task": pilot_task,
             "turn_limit": turn_limit,

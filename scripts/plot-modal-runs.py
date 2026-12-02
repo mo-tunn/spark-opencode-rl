@@ -56,6 +56,16 @@ def main() -> None:
         figure(steps, "optimizer_step", "Actual optimizer update",
                (("loss", "GRPO loss", float), ("gradient_norm", "Gradient norm", float)),
                args.figures / "modal-optimizer.png")
+    episodes = series(args.reports, "episodes.csv")
+    if episodes:
+        figure(episodes, "scored_index", "Scored episode number within run",
+               (("reward", "Binary reward", float), ("cumulative_pass_rate", "Cumulative pass rate", float),
+                ("episode_seconds", "Episode duration (s)", float)),
+               args.figures / "modal-pilot-episodes.png")
+        if any(row["generated_tokens_per_engine_second"] for rows in episodes.values() for row in rows):
+            figure(episodes, "scored_index", "Scored episode number within run",
+                   (("generated_tokens_per_engine_second", "Generated tokens / engine s", float),),
+                   args.figures / "modal-pilot-throughput.png")
 
 
 if __name__ == "__main__":

@@ -10,9 +10,9 @@ python -m modal app list --json
 python -m modal billing report --for 'this month' --json
 ```
 
-The verified account CLI was 1.4.1. The first login completed and the token verified against the Modal API. The profile and app list were then checked read only. Continue with the CLI and the existing credentials.
+The account was verified with CLI 1.4.1. The pinned broker CLI is 1.6.3. Continue with the CLI and existing `metekizilcik` credentials.
 
-The billing report is workspace usage over completed intervals and supplies no available-credit field. On 2026-12-01 the operator attested 30 USD available. UI access was unavailable. Use that attestation with already reserved project spend deducted until a newer balance is observed.
+The billing report is workspace usage over completed intervals and supplies no available-credit field. On 2026-12-01 the operator attested 30 USD available. Reconcile posted usage and reservations against that attestation. A newer CLI usage report does not verify a fresh credit balance.
 
 Run the local budget calculation using the verified credit and committed amounts, with a resource rate that bounds the whole workload.
 
@@ -35,8 +35,8 @@ python -m spark_opencode_rl.harbor_tasks
 & .venv-broker/Scripts/python.exe -m modal run modal_model_cache.py::warm
 & .venv-broker/Scripts/python.exe -m modal run modal_sandbox_probe.py::preflight --workspace-image <image-id>
 $env:SPARK_MODAL_STAGE='pilot'
-$env:SPARK_MODAL_HARD_TIMEOUT='1950'
-& .venv-broker/Scripts/python.exe -m modal run modal_app.py::launch --run-id <new-run-id> --workspace-image <image-id> --seconds 1840 --groups 3 --credit <verified-balance> --committed-total <spent> --committed-stage <stage-spent>
+$env:SPARK_MODAL_HARD_TIMEOUT='<reconciled-hard-timeout-seconds>'
+& .venv-broker/Scripts/python.exe -m modal run modal_app.py::launch --run-id <new-run-id> --workspace-image <image-id> --seconds <policy-seconds> --groups <group-count> --credit <verified-balance> --committed-total <spent> --committed-stage <stage-spent> --turn-limit 512 --full-precision-bf16-reduction
 ```
 
 The entry point checks the launch against the stage ceiling. Each launch needs a new run ID, a current budget decision and currently verified image and inputs. Training requires a frozen verifier-qualification file and actual G3 proof. Evaluation additionally requires a committed checkpoint path.
@@ -51,4 +51,4 @@ python -m modal volume ls <volume-name> <run-path>
 python -m modal volume get <volume-name> <remote-path> <local-path>
 ```
 
-Persist the exact project app ID with the run manifest before monitoring. Never infer the target from any preexisting workspace application. Persistent checkpoints need a committed volume and local checksum reconciliation. PowerShell `scripts/modal-ops.ps1 -Action fetch -RunId <run-id>` fetches the final checksum inventory and downloads each named file, avoiding folder-transfer issues on Windows. Resume requires matching model, adapter, optimizer, RNG, data and run state. Only claim resume after a fresh process reload verifies the checkpoint.
+Persist the exact project app ID with the run manifest before monitoring. Never infer the target from any preexisting workspace application. Persistent checkpoints need a committed volume and local checksum reconciliation. PowerShell `scripts/modal-ops.ps1 -Action fetch -RunId <run-id>` fetches the final checksum inventory and downloads each named file, avoiding folder-transfer issues on Windows. `-ResumeFetch` verifies existing files and retrieves missing or damaged ones. Resume of training requires matching model, adapter, optimizer, RNG, data and run state. Only claim resume after a fresh process reload verifies the checkpoint.

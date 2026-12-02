@@ -4,7 +4,7 @@ This repository records the local feasibility work for an online GRPO and PEFT L
 
 ## Current state
 
-The pinned local GGUF model executed native OpenCode tools in a disposable workspace. Single-L40S Modal pilots then produced real BF16 OpenCode traces with verified token IDs, logged probabilities and independent rewards. The optimizer and paired evaluation gates require a complete, mixed native group. See [progress](docs/progress.md), [compatibility](docs/compatibility_matrix.md), and [the report](reports/article.md).
+The pinned local GGUF model executed native OpenCode tools in a disposable workspace. The final single-L40S pilot produced one genuine GRPO update from a mixed group of four verified native BF16 episodes. A later OpenCode episode used the changed policy, and a fresh process reloaded the sealed checkpoint. The matched held-out comparison is pending. See [progress](docs/progress.md), [checkpoint proof](reports/modal/pilot-f-reload.json), and [the report](reports/article.md).
 
 ## Local reproduction
 

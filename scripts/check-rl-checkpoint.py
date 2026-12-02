@@ -1,14 +1,17 @@
 """Verify the adapter and training checkpoint in a fresh process."""
 
 import argparse
+import gzip
 import json
+import math
 from pathlib import Path
 
 import torch
 from peft import PeftModel
 
+from spark_opencode_rl.artifacts import verify_checksums
 from spark_opencode_rl.config import atomic_write, canonical_json, hash_file
-from spark_opencode_rl.model import REVISION, adapter_hash, load_policy
+from spark_opencode_rl.model import REVISION, adapter_hash, load_policy, prompt_ids, replay_logprobs, Sample
 
 
 def main() -> None:
@@ -18,30 +21,80 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--pilot-result", type=Path)
     args = parser.parse_args()
+    run = args.checkpoint.parent.parent
+    verify_checksums(run)
     saved = json.loads((args.checkpoint / "manifest.json").read_bytes())
     if saved["base_revision"] != REVISION or saved["optimizer_step"] < 1:
         raise ValueError("Checkpoint does not identify the pinned base and a true update")
     rng = torch.load(args.checkpoint / "training.pt", map_location="cpu", weights_only=True)
     if rng["optimizer_step"] != saved["optimizer_step"] or not rng["optimizer"]["state"]:
         raise ValueError("Checkpoint optimizer does not match the declared update")
-    policy, _ = load_policy(args.model, "cpu", enable_lora=False)
-    loaded = PeftModel.from_pretrained(policy, args.checkpoint / "adapter", is_trainable=False).eval()
+    if not rng["torch_rng"].numel() or not rng["cuda_rng"].numel():
+        raise ValueError("Checkpoint has an empty RNG state")
+    policy, tokenizer = load_policy(args.model, "cpu", enable_lora=False)
+    loaded = PeftModel.from_pretrained(policy, args.checkpoint / "adapter", is_trainable=True).eval()
     reloaded_hash = adapter_hash(loaded)
     if reloaded_hash != saved["adapter_sha256"]:
         raise ValueError("Actual reloaded adapter differs from its committed hash")
+    optimizer = torch.optim.AdamW([param for param in loaded.parameters() if param.requires_grad], lr=1e-5)
+    optimizer.load_state_dict(rng["optimizer"])
+    if not optimizer.state or not all(
+        param.shape == slot["exp_avg"].shape == slot["exp_avg_sq"].shape
+        and torch.isfinite(slot["exp_avg"]).all() and torch.isfinite(slot["exp_avg_sq"]).all()
+        for param, slot in optimizer.state.items()
+    ):
+        raise ValueError("Optimizer slots are incompatible with the loaded adapter")
+    torch.set_rng_state(rng["torch_rng"])
+    prompt = prompt_ids(tokenizer, [{"role": "user", "content": "Say hello."}])
+    probe = Sample(prompt, (33,), (0.0,), "", "stop")
+    with torch.no_grad():
+        with loaded.disable_adapter():
+            base_probe = replay_logprobs(loaded, probe).item()
+        tuned_probe = replay_logprobs(loaded, probe).item()
     record = {"schema_version": 1, "run_id": saved["run_id"], "optimizer_step": saved["optimizer_step"],
               "base_revision": REVISION, "separate_process_reload": True,
+              "optimizer_loaded_on_cpu": True, "cpu_rng_restored": True,
+              "cuda_rng_state_present": True, "base_probe_logprob_cpu": base_probe,
+              "adapter_probe_logprob_cpu": tuned_probe,
               "adapter_sha256": reloaded_hash, "policy": saved["policy"],
               "adapter_file_sha256": hash_file(args.checkpoint / "adapter" / "adapter_model.safetensors"),
               "training_state_sha256": hash_file(args.checkpoint / "training.pt")}
     if args.pilot_result:
+        if args.pilot_result.resolve() != (run / "policy_result.json").resolve():
+            raise ValueError("Pilot result must belong to the sealed checkpoint run")
         evidence = json.loads(args.pilot_result.read_bytes())
         update = evidence.get("last_update") or {}
-        if not evidence.get("pilot_live_update_and_sync") or update.get("policy_after") != saved["policy"]:
+        if (not evidence.get("pilot_live_update_and_sync") or update.get("policy_after") != saved["policy"]
+                or update.get("next_native_policy") != saved["policy"]
+                or update.get("checkpoint") != args.checkpoint.relative_to(run).as_posix()):
             raise ValueError("Pilot evidence does not prove the reloaded policy was used by the next native episode")
+        steps = [json.loads(line) for line in (run / "optimizer_steps.jsonl").read_bytes().splitlines()]
+        matched = [step for step in steps if step["optimizer_step"] == saved["optimizer_step"]]
+        if len(matched) != 1:
+            raise ValueError("Expected one recorded optimizer step that matches the checkpoint")
+        step = matched[0]
+        if (not step["updated"] or len(step["rewards"]) != 4 or len(set(step["rewards"])) < 2
+                or step["adapter_sha256_before"] == reloaded_hash or step["adapter_sha256_after"] != reloaded_hash
+                or not math.isfinite(step["loss"]) or not 0 < step["gradient_norm"] < math.inf):
+            raise ValueError("Optimizer record does not show a finite update from a mixed native group")
+        logits = (update["logprob_before"], update["logprob_after"])
+        if not all(map(math.isfinite, logits)) or logits[0] == logits[1]:
+            raise ValueError("Expected a finite policy change on the deterministic pilot probe")
+        episode_id = update["next_native_episode"]
+        episodes = [json.loads(line) for line in (run / "episodes.jsonl").read_bytes().splitlines()]
+        next_episodes = [ep for ep in episodes if (ep["episode_id"] == episode_id and ep["scored"])]
+        if len(next_episodes) != 1 or next_episodes[0]["policy"] != saved["policy"]:
+            raise ValueError("No scored post-update episode belongs to the reloaded policy")
+        next_trace = run / "traces" / f"{episode_id}.json.gz"
+        with gzip.open(next_trace, "rb") as stream:
+            captured = json.load(stream)
+        calls = captured["engine_calls"]
+        if not calls or {call["policy"] for call in calls} != {saved["policy"]}:
+            raise ValueError("The sealed OpenCode capture does not identify the reloaded policy")
         record["pilot_live_update_and_sync"] = True
-        record["next_native_episode"] = update["next_native_episode"]
-        launch = json.loads((args.pilot_result.parent / "launch.json").read_bytes())
+        record["next_native_episode"] = episode_id
+        record["next_native_trace_sha256"] = hash_file(next_trace)
+        launch = json.loads((run / "launch.json").read_bytes())
         record["full_precision_bf16_reduction"] = bool(launch.get("full_precision_bf16_reduction"))
         record["turn_limit"] = int(launch.get("turn_limit", 768))
     atomic_write(args.output, canonical_json(record))

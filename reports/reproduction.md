@@ -43,7 +43,17 @@ Authenticated Modal preparation, bounded launch commands and monitored app opera
 & .venv-policy/Scripts/python.exe scripts/test-trl-adapter.py .cache/upstream/model artifacts/local-trl-fork-repeat
 ./scripts/modal-ops.ps1 -Action fetch -RunId <completed-run-id>
 python scripts/report-runs.py artifacts/<completed-run-id>
+python scripts/audit-rollouts.py artifacts/<completed-run-id>
 uv run --locked --no-default-groups --with matplotlib==3.10.8 python scripts/plot-modal-runs.py
 ```
 
 The local tests and tests with synthetic traces address specific contracts. The paid pilot supplies the real Spark/OpenCode traces needed for qualification. [CLI runbook](../docs/modal_runbook.md)
+
+For the billing record, query with the existing CLI profile, preserve the original response privately, and generate the project-only report. Posted usage covers full hourly intervals and may lag the running stage.
+
+```powershell
+$env:MODAL_PROFILE='metekizilcik'
+$observedUtc=(Get-Date).ToUniversalTime().ToString('o')
+python -m modal billing report --start 2026-12-01 --resolution h --json | Set-Content -Encoding utf8 .cache/modal-billing.json
+python scripts/report-modal-billing.py .cache/modal-billing.json --observed-at $observedUtc
+```

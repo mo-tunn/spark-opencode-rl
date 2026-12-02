@@ -12,7 +12,8 @@ CHECKSUMS = "checksums.sha256"
 
 def checksum_inventory(root: Path) -> bytes:
     lines = []
-    for path in sorted(root.rglob("*")):
+    # Preserve the Linux manifest order on case-insensitive Windows paths.
+    for path in sorted(root.rglob("*"), key=lambda item: item.relative_to(root).parts):
         if path.is_symlink():
             raise ValueError(f"Unexpected link in artifact directory: {path}")
         if path.is_file() and path != root / CHECKSUMS:

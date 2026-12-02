@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "balance": {"usd": 30, "source": "operator attestation", "browser": "access host unavailable"},
+  "balance": {"usd": 30, "source": "operator attestation on 2026-12-01", "current_balance_from_cli": null},
   "workspace_image": "im-ZQt0hujNuGuFDV5AUFSUhD",
   "remote_attempts": [
     {"id": "ap-Neiueg9pEzRIhYCcIwpWiB", "kind": "workspace CPU preparation", "outcome": "Dockerfile shell command contained a literal newline"},
@@ -12,6 +12,8 @@
     {"id": "ap-5b8JDOY7LjMPnDVWGoV4Ti", "kind": "pilot b", "outcome": "single L40S loaded BF16 successfully, provider identifier KeyError, confirmed stopped"},
     {"id": "ap-TL48ohzt6HU2qPjUM15IMA", "kind": "pilot c", "outcome": "live BF16 exact tokens observed, repeatable log probability mismatch above fixed threshold, confirmed stopped"},
     {"id": "ap-FgsaRJfE3kKroiYRS5icfQ", "kind": "pilot d", "outcome": "two parity-qualified reward-1 episodes; fixed-port bind failures prevented a complete group"},
-    {"id": "ap-EW5GEp60Kizm2see7tcFma", "kind": "pilot e", "outcome": "running with an OS-selected capture port per episode"}
-  ]
+    {"id": "ap-EW5GEp60Kizm2see7tcFma", "kind": "pilot e", "outcome": "OS-selected capture port supported one valid tied group; next task failed replay parity; no update"},
+    {"id": "ap-I6RC4t23M1PvezisFicw9i", "run_id": "pilot-20261202f", "kind": "pilot f", "outcome": "finished two complete groups, one actual optimizer step and one successful native policy identity check"}
+  ],
+  "sandbox_apps_stopped": ["ap-OfmyofMdPT8P6WlEIUzjGw", "ap-oEjlKQrRh98h03yCdt3zC8", "ap-BYcWaJ2DSAwWN0JyuYcrVg", "ap-YdGnUIHY2INjUCL314eQgK", "ap-x0ftU7fMSTk2LQXKUURUlT"]
 }

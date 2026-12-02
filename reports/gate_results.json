@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
-  "recorded_utc_date": "2026-12-01",
+  "recorded_utc_date": "2026-12-02",
   "scientific_status": "INCONCLUSIVE",
   "gates": {
     "G0": {
       "status": "PASS",
       "commands": ["uv lock --check", "uv run --locked --python 3.12 pytest -q", "python -m spark_opencode_rl prepare-data", "python -m modal app list --json"],
       "evidence": ["artifacts/local-preflight/pytest-result.json", "artifacts/local-preflight/modal-cli.json", "data/split_manifest.json"],
-      "passed_tests": 16
+      "passed_tests": 18
     },
     "G1": {
       "status": "PASS",
@@ -17,17 +17,19 @@
       "limitations": "The 8K success had one truncated request. Both untruncated 12K episodes were verifier failures."
     },
     "G2": {
-      "status": "BLOCKED",
-      "reason": "Multi-turn BF16 native OpenCode capture through a qualified OpenEnv broker is unverified.",
-      "partial_evidence": "artifacts/local-bf16-probe-neutral/probe.json"
+      "status": "PASS",
+      "scope": "Observed and accepted native BF16 episode traces",
+      "reason": "OpenCode through OpenEnv/Harbor on L40S emitted exact captured tokens, scores, action masks, policy IDs and independent rewards. Fixed log probability tolerances excluded incompatible episodes.",
+      "evidence": ["reports/modal/trace_audit.json", "artifacts/pilot-20261201e/checksums.sha256"]
     },
     "G3": {
-      "status": "BLOCKED",
-      "reason": "Available Modal credit, private Harbor transport and G2 are unverified.",
-      "app_id": null,
-      "gpu_launches": 0
+      "status": "PASS",
+      "reason": "A sealed mixed native group produced one finite optimizer update. The changed policy served a later graded OpenCode episode. A separate process reloaded the adapter and optimizer from the sealed checkpoint.",
+      "run_id": "pilot-20261202f",
+      "app_id": "ap-I6RC4t23M1PvezisFicw9i",
+      "evidence": ["reports/modal/pilot-f-reload.json", "reports/modal/optimizer.csv", "artifacts/pilot-20261202f/checksums.sha256"]
     },
-    "G4": {"status": "BLOCKED", "reason": "G3 was not reached."},
-    "G5": {"status": "SKIPPED", "reason": "No online GRPO checkpoint."}
+    "G4": {"status": "READY", "reason": "Pilot gate passed. Bounded main training and paired evaluation are pending."},
+    "G5": {"status": "PENDING", "reason": "Final training checkpoint and paired evaluation are pending."}
   }
 }

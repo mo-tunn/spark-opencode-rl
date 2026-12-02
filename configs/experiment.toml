@@ -13,10 +13,11 @@ top_p = 1.0
 top_k = 0
 repetition_penalty = 1.0
 context_tokens = 12288
-max_turn_tokens = 768
+max_turn_tokens = 512
 max_agent_turns = 12
 max_episode_tokens = 4096
-episode_timeout_seconds = 240
+episode_timeout_seconds = 180
+bf16_reduced_precision_reduction = false
 parallel_episodes = 1
 thinking = "none"
 seed = 20261201
@@ -25,7 +26,10 @@ seed = 20261201
 optimizer = "adamw_torch"
 learning_rate = 0.00001
 grad_norm_limit = 1.0
-checkpoint_steps = 5
+checkpoint_steps = 1
+scheduled_groups = 16
+policy_seconds = 7200
+hard_timeout_seconds = 7290
 loss_type = "grpo"
 beta = 0.0
 
@@ -33,6 +37,8 @@ beta = 0.0
 attempts_per_task_per_arm = 1
 bootstrap_replicates = 10000
 bootstrap_seed = 20261202
+policy_seconds = 3600
+hard_timeout_seconds = 3690
 
 [modal]
 gpu = "L40S"

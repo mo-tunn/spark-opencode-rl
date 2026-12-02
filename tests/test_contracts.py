@@ -128,6 +128,16 @@ def test_artifact_inventory_detects_mutated_bytes(tmp_path):
         verify_checksums(tmp_path)
 
 
+def test_artifact_inventory_uses_case_sensitive_posix_order(tmp_path):
+    adapter = tmp_path / "checkpoint" / "adapter"
+    adapter.mkdir(parents=True)
+    (adapter / "README.md").write_text("adapter card")
+    (adapter / "adapter_config.json").write_text("{}")
+    create_checksums(tmp_path)
+    names = [line.split("  ", 1)[1] for line in (tmp_path / "checksums.sha256").read_text().splitlines()]
+    assert names == ["checkpoint/adapter/README.md", "checkpoint/adapter/adapter_config.json"]
+
+
 def test_forked_turn_rows_use_one_quarter_weight_per_episode(episode):
     fork = replace(episode.turns[-1], prompt=(4, 5, 99, 7, 8, 9))
     varied = replace(episode, turns=(episode.turns[0], fork))

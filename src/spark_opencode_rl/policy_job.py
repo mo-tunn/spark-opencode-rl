@@ -44,12 +44,13 @@ def collect(args, policy, endpoint: PolicyEndpoint, engine_url: str, row: dict, 
         raise TimeoutError("Insufficient time for a fresh sandbox and teardown")
     agent_timeout = 180 if only_score else min(180, int(args.deadline - start - 95))
     sandbox_timeout = agent_timeout + 75
-    record = {"episode_id": episode_id, "group_id": group_id, "task_id": row["id"],
+    episode = {"episode_id": episode_id, "group_id": group_id, "task_id": row["id"],
               "policy": version, "seed": seed, "split": row.get("split", "train_smoke"),
               "start_hash": row.get("environment_sha256", ""), "scored": False,
               "max_agent_seconds": agent_timeout, "sandbox_timeout_seconds": sandbox_timeout,
               "schema_version": 1}
     for attempt in range(2):
+        record = episode.copy()
         record["attempt_started_utc"] = datetime.now(timezone.utc).isoformat()
         endpoint.begin(seed=seed, revision=version, token_budget=4096)
         with tempfile.TemporaryDirectory(prefix="spark-harbor-") as directory:
@@ -145,6 +146,7 @@ def collect(args, policy, endpoint: PolicyEndpoint, engine_url: str, row: dict, 
             except (InvalidTrace, subprocess.SubprocessError, OSError, ValueError) as error:
                 record.update({"elapsed_seconds": time.monotonic() - start,
                                "failure": f"{type(error).__name__}: {error}", "scored": False,
+                               "attempt_finished_utc": datetime.now(timezone.utc).isoformat(),
                                "attempt": attempt})
                 if "capture" in locals():
                     atomic_write(args.output / "traces" / f"{episode_id}-failed-{attempt}.json.gz",
@@ -261,14 +263,24 @@ def run(args) -> None:
             version = f"{trainer.step}:{adapter_hash(policy)}"
             seeds = group_seeds(20261201, f"{args.stage}:{group}:{row['id']}")
             episodes = []
+            stop_for_budget = False
             for i, seed in enumerate(seeds):
-                ep = collect(args, policy, endpoint, engine_url, row, group, version, seed, i)
+                try:
+                    ep = collect(args, policy, endpoint, engine_url, row, group, version, seed, i)
+                except TimeoutError as error:
+                    append(args.output / "progress.jsonl", {"group_id": group, "task_id": row["id"],
+                           "stop_reason": str(error), "complete_episodes": len(episodes)})
+                    stop_for_budget = True
+                    break
                 if ep is None:
                     break
                 episodes.append(ep)
             if len(episodes) != 4:
-                append(args.output / "groups.jsonl", {"group": group, "status": "unscorable",
+                append(args.output / "groups.jsonl", {"group": group, "task_id": row["id"],
+                       "status": "incomplete_budget" if stop_for_budget else "unscorable",
                        "complete_episodes": len(episodes)})
+                if stop_for_budget:
+                    break
                 continue
             check_group(tuple(episodes), 12288)
             if args.stage == "pilot" and not any(len(ep.turns) >= 2 for ep in episodes):
@@ -301,8 +313,12 @@ def run(args) -> None:
                             "policy_before": version, "policy_after": after_version,
                             "logprob_before": before, "logprob_after": after}
             if args.stage == "pilot":
-                follow = collect(args, policy, endpoint, engine_url, row, group + "-sync",
-                                 after_version, seeds[0], 0)
+                try:
+                    follow = collect(args, policy, endpoint, engine_url, row, group + "-sync",
+                                     after_version, seeds[0], 0)
+                except TimeoutError as error:
+                    follow = None
+                    first_update["sync_failure"] = str(error)
                 first_update["next_native_episode"] = follow.episode_id if follow else None
                 first_update["next_native_policy"] = follow.policy if follow else None
                 break
