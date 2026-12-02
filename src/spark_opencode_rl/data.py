@@ -21,8 +21,15 @@ ID_PATTERN = re.compile(r"[a-z0-9][a-z0-9_-]+")
 
 
 def digest_tree(root: Path, skip: set[str] | frozenset[str] = frozenset()) -> str:
+    """Use the frozen manifest's Windows path ordering on both hosts."""
     entries = []
-    for path in sorted(root.rglob("*")):
+    order = lambda path: tuple(part.lower() for part in path.relative_to(root).parts)
+    visible_paths: set[tuple[str, ...]] = set()
+    for path in sorted(root.rglob("*"), key=order):
+        key = order(path)
+        if key in visible_paths:
+            raise ValueError(f"Case-colliding paths in {root}: {path.relative_to(root)}")
+        visible_paths.add(key)
         if path.is_symlink():
             raise ValueError(f"Unexpected link in {root}: {path.relative_to(root)}")
         if path.is_file() and path.name not in skip:

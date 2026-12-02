@@ -14,6 +14,7 @@ import modal
 
 from spark_opencode_rl.budget import Budget
 from spark_opencode_rl.config import atomic_write, canonical_json, hash_file
+from spark_opencode_rl.harbor_tasks import verify_packaged_split
 from spark_opencode_rl.model import REVISION
 
 app = modal.App("spark-opencode-rl")
@@ -91,9 +92,18 @@ def stage_job(spec: dict) -> dict:
     deadline = t0 + spec["seconds"] + 20
     status = {"run_id": run_id, "state": "failed"}
     try:
-        if spec["stage"] == "eval" and hash_file(checkpoint_root / "adapter" / "adapter_model.safetensors") != spec["adapter_file_sha256"]:
-            status["failure"] = "Remote evaluation adapter differs from the locally reloaded checkpoint"
-            return status
+        if spec["stage"] == "eval":
+            if hash_file(checkpoint_root / "adapter" / "adapter_model.safetensors") != spec["adapter_file_sha256"]:
+                status["failure"] = "Remote evaluation adapter differs from the locally reloaded checkpoint"
+                return status
+            try:
+                audited = verify_packaged_split(Path("/opt/tasks"), spec["split_sha256"], "test")
+                if audited["payload_sha256"] != spec["evaluation_payload_sha256"] or audited["task_count"] != spec["groups"]:
+                    raise ValueError("Evaluation task payload differs from the local launch audit")
+            except (OSError, ValueError) as error:
+                status["failure"] = f"Evaluation input audit failed: {error}"
+                return status
+            atomic_write(root / "evaluation-input-audit.json", canonical_json(audited))
         with subprocess.Popen(command, start_new_session=True) as worker:
             while worker.poll() is None and time.monotonic() < deadline:
                 status["state"] = "running"
@@ -169,9 +179,11 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
         proof_sha256 = hash_file(Path(pilot_proof))
     split_path = Path("data/split_manifest.json")
     resolved = json.loads(split_path.read_bytes())
+    split_sha256 = hash_file(split_path)
     checkpoint_proof_sha256 = None
     adapter_file_sha256 = None
     bf16_adapter_sha256 = None
+    evaluation_payload_sha256 = None
     if STAGE == "eval":
         if not checkpoint_proof:
             raise ValueError("Evaluation requires a separately reloaded training checkpoint")
@@ -181,13 +193,17 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
                 or final.get("base_revision") != REVISION
                 or not final.get("separate_process_reload") or not final.get("optimizer_loaded_on_cpu")
                 or not final.get("optimizer_lineage_verified")
-                or final.get("optimizer_step", 0) < 1 or final.get("split_sha256") != hash_file(split_path)
+                or final.get("optimizer_step", 0) < 1 or final.get("split_sha256") != split_sha256
                 or not all(re.fullmatch(r"[0-9a-f]{64}", final.get(key, ""))
                            for key in ("adapter_file_sha256", "bf16_adapter_sha256"))):
             raise ValueError("The checkpoint reload evidence does not match the frozen evaluation")
         checkpoint_proof_sha256 = hash_file(proof_path)
         adapter_file_sha256 = final["adapter_file_sha256"]
         bf16_adapter_sha256 = final["bf16_adapter_sha256"]
+        audited = verify_packaged_split(Path(".cache/modal/tasks"), split_sha256, "test")
+        if audited["task_count"] != groups:
+            raise ValueError("Evaluation count does not match the frozen test list")
+        evaluation_payload_sha256 = audited["payload_sha256"]
     if pilot_task:
         from spark_opencode_rl.harbor_tasks import SMOKE_TASK
 
@@ -218,7 +234,7 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
             "seconds": seconds, "hard_timeout": HARD_TIMEOUT, "groups": groups,
             "checkpoint": checkpoint, "credit_source": "operator-attestation",
             "git_revision": revision, "git_dirty": dirty,
-            "split_sha256": hash_file(split_path), "lock_sha256": hash_file(Path("uv.lock")),
+            "split_sha256": split_sha256, "lock_sha256": hash_file(Path("uv.lock")),
             "config_sha256": hash_file(Path("configs/experiment.toml")),
             "qualified_tasks": qualified,
             "pilot_proof_sha256": proof_sha256,
@@ -226,6 +242,7 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
             "checkpoint_proof_sha256": checkpoint_proof_sha256,
             "adapter_file_sha256": adapter_file_sha256,
             "bf16_adapter_sha256": bf16_adapter_sha256,
+            "evaluation_payload_sha256": evaluation_payload_sha256,
             "full_precision_bf16_reduction": full_precision_bf16_reduction,
             "pilot_task": pilot_task,
             "turn_limit": turn_limit,

@@ -12,4 +12,6 @@ The local reload verifies every recorded optimizer transition and reconciles eac
 
 On the common scored subset, use `GO` only when the 95% paired interval is above zero and the two-sided exact McNemar p-value is below 0.05; use `NO-GO` for the analogous evidence of a decrease. Otherwise report `INCONCLUSIVE`. This label describes evidence from the measured tasks and single training run. Coverage, ties, and uncertainty are reported independently of the label.
 
+Before launching the paired stage, rehash the 30 packaged instructions, configurations, environments and verifier directories against the frozen metadata. Repeat the same check inside the evaluation container before starting the model worker. These checks use the frozen manifest's case insensitive path ordering on both Windows and Linux while retaining the original path and file bytes. They execute no test tasks. When fewer than 600 worker seconds remain, stop before opening the next pair and record the unstarted suffix of the frozen task order.
+
 Stop a paid stage at its elapsed time ceiling or earlier if the next episode and teardown cannot fit. A failed GPU trace, normalization, sync, or checkpoint gate prevents the main run. No general coding benchmark or across-seed conclusion follows from this task subset.

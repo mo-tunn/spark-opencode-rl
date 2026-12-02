@@ -165,6 +165,34 @@ def test_artifact_inventory_uses_case_sensitive_posix_order(tmp_path):
     assert names == ["checkpoint/adapter/README.md", "checkpoint/adapter/adapter_config.json"]
 
 
+def test_packaged_task_audit_preserves_frozen_manifest_order_and_bytes(tmp_path):
+    import hashlib
+    from spark_opencode_rl.config import canonical_json, hash_file
+    from spark_opencode_rl.data import digest_tree
+    from spark_opencode_rl.harbor_tasks import verify_packaged_split
+
+    root = tmp_path / "catalog"
+    task = root / "py-fixture--only-tests"
+    for dirname in ("environment", "tests"):
+        (task / dirname).mkdir(parents=True)
+    for path, contents in (("instruction.md", "fixture"), ("task.toml", "fixture = true"),
+                           ("environment/README.md", "readme"), ("environment/pyproject.toml", "project"),
+                           ("tests/test_check.py", "def test_value(): pass")):
+        (task / path).write_text(contents)
+    expected_order = [(name, hash_file(task / "environment" / name)) for name in ("pyproject.toml", "README.md")]
+    env_hash = hashlib.sha256(canonical_json(expected_order)).hexdigest()
+    assert digest_tree(task / "environment") == env_hash
+    manifest = root / "input_manifest.json"
+    manifest.write_bytes(canonical_json({"tasks": [{"id": task.name, "split": "test",
+        "instruction_sha256": hash_file(task / "instruction.md"), "task_config_sha256": hash_file(task / "task.toml"),
+        "environment_sha256": env_hash, "verifier_sha256": digest_tree(task / "tests")}]}))
+    receipt = verify_packaged_split(root, hash_file(manifest), "test")
+    assert receipt["task_count"] == 1 and receipt["tasks"][0]["environment_sha256"] == env_hash
+    (task / "tests/test_check.py").write_text("edited verifier")
+    with pytest.raises(ValueError, match="verifier_sha256"):
+        verify_packaged_split(root, hash_file(manifest), "test")
+
+
 def test_assistant_tool_count_uses_emitted_calls_and_ignores_catalog_size():
     from spark_opencode_rl.episode_metrics import assistant_tool_counts
 

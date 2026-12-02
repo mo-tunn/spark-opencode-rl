@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -13,6 +14,39 @@ from .data import ID_PATTERN, digest_tree
 
 WORKSPACE_SENTINEL = "spark-project-workspace:1"
 SMOKE_TASK = "py-air-quality--pm25-breakpoint"
+
+
+def verify_packaged_split(root: Path, expected_manifest_sha256: str, split: str) -> dict:
+    manifest_path = root / "input_manifest.json"
+    if manifest_path.is_symlink() or hash_file(manifest_path) != expected_manifest_sha256:
+        raise ValueError("Packaged input manifest differs from the frozen split")
+    manifest = json.loads(manifest_path.read_bytes())
+    selected = [row for row in manifest["tasks"] if row["split"] == split]
+    if not selected or len(selected) != len({row["id"] for row in selected}):
+        raise ValueError("Packaged split has missing or duplicate tasks")
+    receipts = []
+    for row in selected:
+        task_id = row["id"]
+        if not ID_PATTERN.fullmatch(task_id):
+            raise ValueError("Unexpected task ID in packaged split")
+        root_dir = root / task_id
+        if root_dir.is_symlink() or not root_dir.is_dir():
+            raise ValueError(f"Invalid packaged task directory: {task_id}")
+        files = list(root_dir.iterdir())
+        if (any(path.is_symlink() for path in files)
+                or {path.name for path in files} != {"instruction.md", "task.toml", "environment", "tests"}):
+            raise ValueError(f"Unexpected task payload layout for {task_id}")
+        hashes = {"instruction_sha256": hash_file(root_dir / "instruction.md"),
+                  "task_config_sha256": hash_file(root_dir / "task.toml"),
+                  "environment_sha256": digest_tree(root_dir / "environment"),
+                  "verifier_sha256": digest_tree(root_dir / "tests")}
+        for key, value in hashes.items():
+            if value != row[key]:
+                raise ValueError(f"Packaged resource differs from frozen split: {task_id}/{key}")
+        receipts.append({"id": task_id, **hashes})
+    contents = {"schema_version": 1, "manifest_sha256": expected_manifest_sha256, "split": split,
+                "task_count": len(receipts), "tasks": receipts}
+    return contents | {"payload_sha256": hashlib.sha256(canonical_json(contents)).hexdigest()}
 
 
 def stage_task(source: Path, output: Path, broker_url: str, *, live: bool) -> None:
@@ -80,5 +114,9 @@ if __name__ == "__main__":
     parser.add_argument("--dataset", type=Path, default=Path(".cache/dataset-lf"))
     parser.add_argument("--manifest", type=Path, default=Path("data/split_manifest.json"))
     parser.add_argument("--output", type=Path, default=Path(".cache/modal/tasks"))
+    parser.add_argument("--verify-only", choices=("train", "validation", "test"))
     args = parser.parse_args()
-    upload_inputs(args.dataset, args.manifest, args.output)
+    if args.verify_only:
+        print(canonical_json(verify_packaged_split(args.output, hash_file(args.manifest), args.verify_only)).decode(), end="")
+    else:
+        upload_inputs(args.dataset, args.manifest, args.output)

@@ -221,10 +221,15 @@ def run(args) -> None:
     endpoint = PolicyEndpoint(SparkChat(policy, tokenizer, revision="boot", turn_limit=args.turn_limit),
                               secrets.token_urlsafe(32))
     if args.stage == "eval":
+        if len(rows) != args.groups:
+            raise ValueError("Evaluation schedule differs from the checked holdout count")
         with endpoint.listen() as engine_url:
             for index, row in enumerate(rows):
                 # Both arms receive the same full 180-second agent limit.
                 if args.deadline - time.monotonic() < 600:
+                    append(args.output / "progress.jsonl", {"event": "eval_pair_budget_stop",
+                           "minimum_seconds_for_new_pair": 600,
+                           "unstarted_task_ids": [item["id"] for item in rows[index:]]})
                     break
                 to_seed = group_seeds(20261202, row["id"])[0]
                 for arm in ("base", "tuned"):

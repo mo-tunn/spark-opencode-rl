@@ -82,6 +82,25 @@ def main() -> None:
             or manifest["bf16_reduced_precision_reduction"] is not False
             or manifest["bf16_adapter_sha256"] != launch["bf16_adapter_sha256"]):
         raise ValueError("Evaluation runtime manifest does not match the frozen BF16 experiment")
+    audited_path = args.run / "evaluation-input-audit.json"
+    if manifest:
+        audited = json.loads(audited_path.read_bytes())
+        digest = audited.pop("payload_sha256")
+        expected_rows = [{key: entry[key] for key in ("id", "instruction_sha256", "task_config_sha256",
+                         "environment_sha256", "verifier_sha256")} for entry in test_entries.values()]
+        if (digest != launch["evaluation_payload_sha256"] or digest != hashlib.sha256(canonical_json(audited)).hexdigest()
+                or audited["split"] != "test" or audited["manifest_sha256"] != launch["split_sha256"]
+                or audited["task_count"] != len(tasks) or audited["tasks"] != expected_rows):
+            raise ValueError("Evaluation input receipt does not cover the frozen test schedule")
+    progress = args.run / "progress.jsonl"
+    budget_misses = []
+    for line in progress.read_bytes().splitlines() if progress.is_file() else []:
+        event = json.loads(line)
+        if event["event"] == "eval_pair_budget_stop":
+            missed = event["unstarted_task_ids"]
+            if budget_misses or not missed or len(missed) > len(tasks) or missed != tasks[-len(missed):]:
+                raise ValueError("Evaluation deadline did not report a suffix of the fixed schedule")
+            budget_misses = missed
     attempts = defaultdict(list)
     path = args.run / "episodes.jsonl"
     for line in path.read_bytes().splitlines() if path.is_file() else []:
@@ -89,6 +108,8 @@ def main() -> None:
         arm = row["group_id"].rsplit("-", 1)[-1]
         if arm not in ("base", "tuned") or row["task_id"] not in tasks:
             raise ValueError("Unexpected arm or task in matched evaluation")
+        if row["task_id"] in budget_misses:
+            raise ValueError("A task marked unstarted was attempted")
         if row["seed"] != group_seeds(20261202, row["task_id"])[0]:
             raise ValueError("Episode seed does not match the frozen task seed")
         if row["scored"]:
@@ -110,7 +131,8 @@ def main() -> None:
                 raise ValueError("More than one scored attempt for an arm and task")
             record = scored[0] if scored else runs[-1] if runs else {}
             values[task] = record["reward"] if scored else None
-            writer.writerow([task, arm, values[task], "" if scored else record.get("failure", "not attempted"),
+            missing_reason = "not reached before paired budget cutoff" if task in budget_misses else "not attempted"
+            writer.writerow([task, arm, values[task], "" if scored else record.get("failure", missing_reason),
                              record.get("seed"), record.get("elapsed_seconds"), record.get("action_turns"),
                              record.get("assistant_tool_calls"),
                              json.dumps(record["assistant_tool_names"]) if scored else None,
@@ -127,6 +149,8 @@ def main() -> None:
     stats = paired_summary(tasks, **results, seed=20261202)
     stats.update({"run_id": launch["run_id"], "stage_state": status["state"],
                   "split_sha256": launch["split_sha256"], "checkpoint": launch["checkpoint"],
+                  "evaluation_input_audit_sha256": hash_file(audited_path) if audited_path.is_file() else None,
+                  "not_reached_before_budget_cutoff": budget_misses,
                   "runtime_manifest_sha256": hash_file(manifest_path) if manifest else None,
                   "bf16_adapter_sha256": launch.get("bf16_adapter_sha256"),
                   "checksums_sha256": hash_file(args.run / "checksums.sha256"),
