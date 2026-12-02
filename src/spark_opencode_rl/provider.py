@@ -84,13 +84,16 @@ class EngineReply:
 class SparkChat:
     """Buffered OpenAI Chat engine for a trusted OpenEnv capture broker."""
 
-    def __init__(self, policy, tokenizer, *, revision: str, context_limit: int = 12288,
-                 turn_limit: int = 768):
+    def __init__(self, policy, tokenizer, *, revision: str, context_limit: int = 20480,
+                 turn_limit: int = 768, enable_thinking: bool = False,
+                 reasoning_effort: str = "high"):
         self.policy = policy
         self.tokenizer = tokenizer
         self.revision = revision
         self.context_limit = context_limit
         self.turn_limit = turn_limit
+        self.enable_thinking = enable_thinking
+        self.reasoning_effort = reasoning_effort
         self.lock = threading.Lock()
 
     def complete(self, request: dict, *, seed: int, call_index: int) -> EngineReply:
@@ -111,7 +114,12 @@ class SparkChat:
         maximum = request.get("max_completion_tokens") or request.get("max_tokens") or self.turn_limit
         if type(maximum) is not int or maximum < 1:
             raise InvalidTrace("Invalid completion limit")
-        prompt = prompt_ids(self.tokenizer, request["messages"], tools)
+        prompt = prompt_ids(self.tokenizer, request["messages"], tools,
+                            enable_thinking=self.enable_thinking,
+                            reasoning_effort=self.reasoning_effort)
+        available = self.context_limit - len(prompt)
+        if available < 1:
+            raise InvalidTrace("Prompt exceeds the configured model context limit")
         call_seed = int.from_bytes(hashlib.sha256(f"{seed}:{call_index}".encode()).digest()[:8], "big")
         request_id = hashlib.sha256(
             f"{self.revision}:{seed}:{call_index}".encode()
@@ -119,7 +127,7 @@ class SparkChat:
         with self.lock:
             started = time.monotonic()
             generated = sample(self.policy, self.tokenizer, prompt, seed=call_seed,
-                               max_new_tokens=min(maximum, self.turn_limit),
+                               max_new_tokens=min(maximum, self.turn_limit, available),
                                context_limit=self.context_limit)
             elapsed = time.monotonic() - started
         message = format_reply(generated.text, tools, request_id)

@@ -1,0 +1,32 @@
+# Exploratory re-evaluation of the already inspected 30-task holdout.
+# Matched base and LoRA arms use these exact settings.
+[model]
+repository = "XHToken/Spark-X2.6-1.7B"
+revision = "0e60633b345b19ba9f56ed1fda197acd271e8546"
+precision = "bf16"
+checkpoint = "train-20261202a/checkpoints/00003-00012"
+
+[paired_eval]
+task_count = 30
+attempts_per_task_per_arm = 1
+turn_limit = 4096
+episode_token_limit = 16384
+opencode_context_limit = 16384
+model_context_limit = 20480
+thinking = true
+reasoning_effort = "high"
+temperature = 1.0
+top_p = 1.0
+top_k = 0
+agent_timeout_seconds = 180
+runtime = "OpenCode 1.19.6, Harbor/OpenEnv verifier"
+gpu = "1x L40S"
+worker_seconds = 7200
+hard_timeout_seconds = 7290
+
+[budget_transfer]
+train_cap_usd = "13"
+evaluation_cap_usd = "11"
+reserve_usd = "3"
+total_usd = "30"
+run_upper_bound_usd = "7.62"

@@ -71,8 +71,14 @@ def main() -> None:
             raise ValueError(f"Frozen task does not have a scored pair: {task}")
         combined[task] = source
 
-    outcomes = {arm: {task: int(combined[task][arm]["reward"]) for task in frozen_ids}
-                for arm in ("base", "tuned")}
+    outcomes = {}
+    for arm in ("base", "tuned"):
+        outcomes[arm] = {}
+        for task in frozen_ids:
+            reward = float(combined[task][arm]["reward"])
+            if reward not in (0.0, 1.0):
+                raise ValueError(f"Unexpected binary reward for {task}/{arm}: {reward}")
+            outcomes[arm][task] = int(reward)
     summary = paired_summary(frozen_ids, outcomes["base"], outcomes["tuned"], seed=20261202)
     if summary["ci95_pp"][0] > 0 and summary["mcnemar_p"] < 0.05:
         decision = "GO"

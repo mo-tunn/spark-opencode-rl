@@ -3,9 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 
-# After the main run ended below its planned ceiling, the unneeded training
-# allocation was reassigned to the user-requested completion of the frozen eval.
-STAGE_LIMITS = {"pilot": Decimal(3), "train": Decimal(16), "eval": Decimal(8)}
+# Unused training allocation was moved to the matched evaluation twice, while
+# preserving the original 30 USD total and 3 USD reserve.
+STAGE_LIMITS = {"pilot": Decimal(3), "train": Decimal(13), "eval": Decimal(11)}
 RESERVE = Decimal(3)
 AUTOMATION_LIMIT = Decimal(27)
 

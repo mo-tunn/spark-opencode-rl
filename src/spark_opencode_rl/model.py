@@ -72,7 +72,10 @@ def load_policy(snapshot: Path, device: str, *, enable_lora: bool = True):
     return model.eval(), tokenizer
 
 
-def prompt_ids(tokenizer, messages: list[dict], tools: list[dict] | None = None) -> tuple[int, ...]:
+def prompt_ids(tokenizer, messages: list[dict], tools: list[dict] | None = None, *,
+               enable_thinking: bool = False, reasoning_effort: str = "high") -> tuple[int, ...]:
+    if reasoning_effort not in {"low", "high"}:
+        raise ValueError("Spark reasoning_effort must be low or high")
     normalized = []
     for message in messages:
         message = dict(message)
@@ -89,7 +92,8 @@ def prompt_ids(tokenizer, messages: list[dict], tools: list[dict] | None = None)
             message["tool_calls"] = calls
         normalized.append(message)
     return tuple(tokenizer.apply_chat_template(
-        normalized, tools=tools, add_generation_prompt=True, enable_thinking=False,
+        normalized, tools=tools, add_generation_prompt=True,
+        enable_thinking=enable_thinking, reasoning_effort=reasoning_effort,
     ))
 
 

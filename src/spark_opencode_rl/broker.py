@@ -65,8 +65,9 @@ def _prepare_opencode(trial) -> None:
         raise ValueError("Expected one Spark model")
     model = next(iter(models))
     turn_limit = int(os.environ.get("SPARK_TURN_LIMIT", "768"))
+    context_limit = int(os.environ.get("SPARK_CONTEXT_LIMIT", "12288"))
     config["provider"][provider]["models"][model].update(
-        {"tool_call": True, "limit": {"context": 12288, "output": turn_limit}}
+        {"tool_call": True, "limit": {"context": context_limit, "output": turn_limit}}
     )
     config.update({"enabled_providers": [provider], "small_model": f"{provider}/{model}",
                    "autoupdate": False, "share": "disabled", "compaction": {"auto": False},

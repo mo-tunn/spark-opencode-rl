@@ -81,7 +81,7 @@ def test_credit_and_absolute_job_budget():
         replace(pilot, verified_credit=None).timeout_seconds()
     with pytest.raises(ValueError, match="No execution time"):
         replace(pilot, verified_credit=Decimal(3)).timeout_seconds()
-    completion = Budget("eval", Decimal(23), Decimal("13.415708"), Decimal("2.955708"), Decimal("3.5"))
+    completion = Budget("eval", Decimal("21.94"), Decimal("8.06"), Decimal("3.25"), Decimal("3.5"))
     assert completion.timeout_seconds() >= 4530
 
 
@@ -133,6 +133,23 @@ def test_spark_tool_reply_preserves_declared_types_and_unknown_call():
     reply = format_reply(content, [tool], "abc")
     assert reply["content"] == "<tool_call>unknown</tool_call>"
     assert reply["tool_calls"][0]["function"]["arguments"] == '{"path":"01","depth":2}'
+
+
+def test_spark_prompt_passes_native_high_thinking_effort():
+    from spark_opencode_rl.model import prompt_ids
+
+    class Tokenizer:
+        def apply_chat_template(self, messages, **kwargs):
+            self.kwargs = kwargs
+            return [11, 12]
+
+    tokenizer = Tokenizer()
+    assert prompt_ids(tokenizer, [{"role": "user", "content": "fix it"}],
+                      enable_thinking=True, reasoning_effort="high") == (11, 12)
+    assert tokenizer.kwargs["enable_thinking"] is True
+    assert tokenizer.kwargs["reasoning_effort"] == "high"
+    with pytest.raises(ValueError, match="low or high"):
+        prompt_ids(tokenizer, [{"role": "user", "content": "fix it"}], reasoning_effort="medium")
 
 
 def test_trl_adapter_retains_episode_order_and_one_reward_per_episode(episode):

@@ -48,16 +48,21 @@ def collect(args, policy, endpoint: PolicyEndpoint, engine_url: str, row: dict, 
               "policy": version, "seed": seed, "split": row.get("split", "train_smoke"),
               "start_hash": row.get("environment_sha256", ""), "scored": False,
               "max_agent_seconds": agent_timeout, "sandbox_timeout_seconds": sandbox_timeout,
+              "enable_thinking": args.enable_thinking,
+              "reasoning_effort": args.reasoning_effort,
+              "turn_token_limit": args.turn_limit,
+              "episode_token_limit": args.episode_token_limit,
               "schema_version": 1}
     for attempt in range(2):
         record = episode.copy()
         record["attempt_started_utc"] = datetime.now(timezone.utc).isoformat()
-        endpoint.begin(seed=seed, revision=version, token_budget=4096)
+        endpoint.begin(seed=seed, revision=version, token_budget=args.episode_token_limit)
         with tempfile.TemporaryDirectory(prefix="spark-harbor-") as directory:
             work = Path(directory)
             env = dict(os.environ, SPARK_ENGINE_URL=engine_url, SPARK_ENGINE_KEY=endpoint.key,
                        SPARK_CAPTURE_ADMIN=secrets.token_urlsafe(32),
-                       SPARK_WORKSPACE_IMAGE=args.workspace_image, SPARK_TURN_LIMIT=str(args.turn_limit))
+                       SPARK_WORKSPACE_IMAGE=args.workspace_image, SPARK_TURN_LIMIT=str(args.turn_limit),
+                       SPARK_CONTEXT_LIMIT=str(args.opencode_context_limit))
             command = [
                 "/opt/venv-broker/bin/python", "-m", "spark_opencode_rl.broker", "modal-rollout",
                 "--input", str(args.tasks / row["id"]), "--output", str(work),
@@ -121,6 +126,7 @@ def collect(args, policy, endpoint: PolicyEndpoint, engine_url: str, row: dict, 
                                "engine_generation_seconds": sum(r.elapsed_seconds for r in endpoint.replies),
                                "behavior_input_tokens": sum(len(r.sample.prompt_ids) for r in endpoint.replies),
                                "behavior_output_tokens": sum(len(r.sample.output_ids) for r in endpoint.replies)})
+                record["generation_calls_at_limit"] = sum(r.sample.stop == "length" for r in endpoint.replies)
                 capture["engine_calls"] = [
                     {"sample": asdict(reply.sample), "policy": reply.policy,
                      "engine_call_id": reply.request_id, "generation_seconds": reply.elapsed_seconds}
@@ -145,6 +151,12 @@ def collect(args, policy, endpoint: PolicyEndpoint, engine_url: str, row: dict, 
                                "attempt_finished_utc": datetime.now(timezone.utc).isoformat(),
                                "attempt": attempt})
                 if "capture" in locals():
+                    record["generation_calls_at_limit"] = sum(r.sample.stop == "length" for r in endpoint.replies)
+                    capture["engine_calls"] = [
+                        {"sample": asdict(reply.sample), "policy": reply.policy,
+                         "engine_call_id": reply.request_id, "generation_seconds": reply.elapsed_seconds}
+                        for reply in endpoint.replies
+                    ]
                     atomic_write(args.output / "traces" / f"{episode_id}-failed-{attempt}.json.gz",
                                  gzip.compress(canonical_json(capture), mtime=0))
                     del capture
@@ -221,14 +233,22 @@ def run(args) -> None:
     lock = {"stage": args.stage, "gpu": gpu.name, "revision": REVISION,
             "workspace_image": args.workspace_image, "run_id": args.run_id,
             "cuda": torch.version.cuda, "torch": torch.__version__,
-            "max_context_tokens": 12288, "max_completion_tokens": args.turn_limit,
+            "max_context_tokens": args.model_context_limit,
+            "opencode_context_tokens": args.opencode_context_limit,
+            "max_completion_tokens": args.turn_limit,
+            "max_episode_tokens": args.episode_token_limit,
+            "enable_thinking": args.enable_thinking,
+            "reasoning_effort": args.reasoning_effort,
             "bf16_reduced_precision_reduction": torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction,
             "lora_tensor_dtypes": sorted(str(dtype) for dtype in adapter_dtypes),
             "bf16_adapter_sha256": eval_adapter_hash,
             "trainable_parameters": sum(p.numel() for p in policy.parameters() if p.requires_grad),
             "total_parameters": sum(p.numel() for p in policy.parameters())}
     atomic_write(args.output / "manifest.json", canonical_json(lock))
-    endpoint = PolicyEndpoint(SparkChat(policy, tokenizer, revision="boot", turn_limit=args.turn_limit),
+    endpoint = PolicyEndpoint(SparkChat(policy, tokenizer, revision="boot", turn_limit=args.turn_limit,
+                                        context_limit=args.model_context_limit,
+                                        enable_thinking=args.enable_thinking,
+                                        reasoning_effort=args.reasoning_effort),
                               secrets.token_urlsafe(32))
     if args.stage == "eval":
         if len(rows) != args.groups:
@@ -370,7 +390,12 @@ def main() -> None:
     parser.add_argument("--evaluation-task-ids", type=Path)
     parser.add_argument("--full-precision-bf16-reduction", action="store_true")
     parser.add_argument("--pilot-task")
-    parser.add_argument("--turn-limit", type=int, default=768, choices=(512, 768))
+    parser.add_argument("--turn-limit", type=int, default=768, choices=(512, 768, 2048, 4096))
+    parser.add_argument("--episode-token-limit", type=int, default=4096)
+    parser.add_argument("--model-context-limit", type=int, default=12288)
+    parser.add_argument("--opencode-context-limit", type=int, default=12288)
+    parser.add_argument("--enable-thinking", action="store_true")
+    parser.add_argument("--reasoning-effort", choices=("low", "high"), default="high")
     args = parser.parse_args()
     args.deadline = time.monotonic() + args.seconds
     run(args)
