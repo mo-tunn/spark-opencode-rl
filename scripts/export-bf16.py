@@ -34,7 +34,12 @@ def require_completed_comparison(results: Path, artifacts: Path) -> tuple[dict, 
             or proof["producer_stage"] != "train" or not proof["separate_process_reload"]
             or result["main_modal_resources_closed"] is not True):
         raise ValueError("Local export requires the sealed paired BF16 comparison and CLI-confirmed Modal teardown")
-    for name, digest in ((run, result["training"]["checksums_sha256"]), (evaluation, paired["checksums_sha256"])):
+    sources = [(run, result["training"]["checksums_sha256"]), (evaluation, paired["checksums_sha256"])]
+    if tail := paired.get("continuation"):
+        if not re.fullmatch(r"eval-[a-z0-9][a-z0-9-]{5,44}", tail["run_id"]) or tail["stage_state"] != "finished":
+            raise ValueError("Export requires a sealed evaluation continuation")
+        sources.append((tail["run_id"], tail["checksums_sha256"]))
+    for name, digest in sources:
         source = artifacts / name
         verify_checksums(source)
         if hash_file(source / "checksums.sha256") != digest:

@@ -2,13 +2,13 @@
 
 ## Özet
 
-Bu çalışma, Spark X2.6 1.7B modelinin resmi OpenCode araç döngüsünde çevrimiçi GRPO ve LoRA ile eğitilmesini inceliyor. Tek L40S üzerindeki son BF16 pilotta iki tam grup oluştu. Karma ödül alan gruptan bir gerçek optimizer adımı üretildi; ardından bir OpenCode bölümü değişen politikayı kullandı. Adaptör, ayrı süreçte yüklenerek doğrulandı. Yerel GGUF deneyleri araç ve doğrulayıcı bağlantısını destekliyor. Sabit test görevlerindeki eşli değerlendirme ana eğitim tamamlanana kadar bekliyor; politika iyileşmesi henüz ölçülmedi.
+Bu çalışma, Spark X2.6 1.7B modelinin resmi OpenCode araç döngüsünde çevrimiçi GRPO ve LoRA ile eğitilmesini inceliyor. Tek L40S üzerindeki ana BF16 eğitiminde üç karma ödül grubu, üç optimizer adımı üretti. Bu adımlar üç görevden 12 bölüm ve 6.426 aksiyon tokenı kullandı. Ayrı süreçte yüklenen son adaptörle yapılan eşli değerlendirmede taban ve LoRA, 30 görevin sekizerini geçti. Eşli fark 0 yüzde puandı ve %95 bootstrap aralığı −13,3 ile +13,3 arasındaydı. Eğitim hattı çalıştı, politika iyileşmesi hakkında sonuç belirsiz kaldı. [Ana sonuçlar](main_results.md)
 
 **Anahtar kelimeler** OpenCode, Spark X2.6, GRPO, LoRA, doğrulanabilir ödül, araç kullanımı.
 
 ## Abstract
 
-We study online grouped reinforcement learning for the post-trained Spark X2.6 1.7B policy in the official OpenCode CLI. On one L40S, the final pilot collected two groups of four native BF16 episodes and performed one genuine GRPO LoRA update from the mixed-reward group. A subsequent scored OpenCode episode used the changed adapter, and a separate process verified the on-disk checkpoint. Independent controls accepted the oracle and rejected untouched and deliberately incorrect workspaces. Main training is under way. The matched holdout comparison has not been measured, so the effect on completion rate remains unresolved.
+We study online grouped reinforcement learning for the post-trained Spark X2.6 1.7B policy in the official OpenCode CLI. Main BF16 training ran on one L40S and produced three GRPO LoRA updates from 12 episodes across three tasks. Replay parity failures excluded 19 of 58 attempts. A separate process verified the final checkpoint. The original paired evaluation covered all 30 frozen tasks. Base and LoRA each passed eight, for a difference of zero percentage points and a 95% paired bootstrap interval of −13.3 to +13.3. This experiment demonstrates feasibility and leaves the effect on task completion unresolved. [Main results](main_results.md)
 
 ## 1. Araştırma sorusu
 
@@ -44,19 +44,19 @@ Ayrı CPU kontrolünde gerçek BF16 ağırlıklar ve tokenizer kullanıldı. İk
 
 | Ölçüm | Durum |
 |---|---|
-| Orijinal BF16 pass@1 | Ölçülmedi |
-| RL LoRA BF16 pass@1 | Ölçülmedi |
-| Eşli fark, %95 güven aralığı ve McNemar | Ölçülmedi |
+| Orijinal BF16 pass@1 | 8/30 (%26,7) |
+| RL LoRA BF16 pass@1 | 8/30 (%26,7) |
+| Eşli fark, %95 güven aralığı ve McNemar | 0 pp, [−13,3, +13,3] pp, p=1,0 |
 | Pilot optimizer adımı ve karma ödül grubu | 1 adım, 1 karma grup |
 | Pilot GPU tepe belleği | 42.515 MiB, örneklenen NVML |
 
-İki kolda aynı görev kimlikleri ve tohum türetimi kullanılacak. Planlanan analiz eşli başarı tablosunu, yüzde puan farkını, görev düzeyinde eşli bootstrap güven aralığını ve tam McNemar testini içerir. Ortak puanlanmış görev sayısı daima gösterilecek. Bir tohum ve küçük görev kümesi genel kodlama kapasitesiyle ilgili geniş bir sonuç vermez. [Ön analiz protokolü](../docs/experiment_protocol.md)
+İki kolda aynı görev kimlikleri ve tohum türetimi kullanıldı. Eşli değerlendirme, ilk koşudaki 18 çift ve aynı ayarlarla tamamlanan kalan 12 çifti kapsıyor. Bir tohum ve küçük görev kümesi genel kodlama kapasitesiyle ilgili geniş bir sonuç vermez. [Eşli değerlendirme](evaluation_report.md) · [Ön analiz protokolü](../docs/experiment_protocol.md)
 
 ## 6. Uyum ve maliyet
 
 Spark’ın resmi Transformers 4.57.1 sürümü ile seçilen OpenEnv sürümü aynı Hugging Face Hub bağımlılığıyla çözülemedi. Bu nedenle politika ile capture ortamları ayrı kilitlendi. Spark uzak model kodu SDPA isteğini reddetti ve eager attention kullandı. Transformers’ın Spark model varsayılanlarından top-p değerini 0.95 alması, tam dağılım örneklemesi için açıkça kapatıldı. L40S üzerinde uzun bağlamın geriye yayılım maliyeti ölçülmedi. [Uyumluluk matrisi](../docs/compatibility_matrix.md)
 
-Modal CLI kimliği ve çalışma alanı erişimi doğrulandı. Kullanıcı 30 USD kullanılabilir kredi bildirdi. CLI saatlik kesinleşen kullanımı sunuyor; güncel bakiye CLI’dan alınamadı. 3 USD pilot, 20 USD eğitim ve 4 USD eşli değerlendirme sınırlarının yanında 3 USD rezerv ayrıldı. Pilotlar tek L40S ile sırayla yürütüldü. [Maliyet modeli](../docs/cost_model.md) · [CLI deneme günlüğü](modal/operations.json)
+Modal CLI kimliği ve çalışma alanı erişimi doğrulandı. Kullanıcı 30 USD kullanılabilir kredi bildirdi. CLI kullanım kayıtlarını sunuyor. Güncel bakiye CLI’da ölçülemedi. Kullanıcının onayladığı güncel sınırlar pilot için 3 USD, eğitim için 9 USD, değerlendirme ve dışa aktarma için 15 USD. 3 USD rezerv ayrıldı. Pilotlar tek L40S ile sırayla yürütüldü. [Maliyet modeli](../docs/cost_model.md) · [CLI deneme günlüğü](modal/operations.json)
 
 İlk doğrulanmış BF16 bölüm altı eylem turu ve 1.527 etkin aksiyon tokenı taşıdı, doğrulayıcı ödülü 0.0 oldu. Başka bir örnekte 768 tokenlık eylem turunun en büyük log olasılığı farkı yaklaşık 0.2290 çıktı ve bölüm önceden belirlenmiş 0.22 eşiği nedeniyle reddedildi. Aynı tohumla yeniden deneme aynı sayı verdi. Sonraki pilot CUDA’nın indirgenmiş hassasiyetli BF16 ara toplamasını kapattı ve tur sınırını 512 token yaptı. Eşikler sabit tutuldu. Bu ayarla bir eğitim görevinde testleri geçen gerçek BF16 bölümleri kaydedildi. [Pilot verileri](modal/summary.json)
 
@@ -76,9 +76,9 @@ Adaptör parametrelerinin hash’i değişti ve sabit GPU probunun log olasılı
 
 ## 8. Tartışma ve sonuç
 
-Pilot, dört gerçek OpenCode bölümü ve bağımsız doğrulayıcı ödülleriyle tek L40S üzerinde politika güncellenebildiğini gösterdi. Beş mühürlü pilotta 30 denemenin 16’sı puanlandı; yalnızca üç grup tam ve bir grup karma ödüllüydü. Tekrarlanan log olasılığı uyumsuzlukları ve eşit ödül grupları, pilotun öğrenmeye ve ölçüme ayırabildiği örnek sayısını azalttı. Puanlanabilirliğin görev ve bağlam uzunluğuyla ilişkili olması olasıdır; gözlem örneklemi bunu ayrıştırmaya yetmez. Ana koşu ve eşli test sonuçlanana kadar başarı hipotezi **INCONCLUSIVE**. [Uygulama kanıtları](implementation_report.md) · [Yeniden üretim](reproduction.md)
+Pilot, bağımsız doğrulayıcı ödülleriyle tek L40S üzerinde politika güncellenebildiğini gösterdi. Ana eğitimde 58 denemenin 19’u log olasılığı uyumsuzluğu nedeniyle reddedildi. Reddedilen izler medyanda daha uzun sürdü ve daha fazla model çağrısı içerdi. Yedi tam grubun dördünde tüm ödüller eşitti. Üç karma grup gerçek güncellemeye dönüştü. Eşli testte taban ve LoRA 8/30 düzeyinde kaldı. Üç güncelleme ve tek eğitim koşusu, öğrenmenin ne zaman genelleştiğini veya aşırı uyum oluşup oluşmadığını belirlemek için yetersiz. Bilimsel sonuç **INCONCLUSIVE**. [Eğitim raporu](training_report.md) · [Ana sonuçlar](main_results.md)
 
-Geçerlik açısından bütçe sınırı, dondurulmuş listedeki bütün test çiftlerine sıra gelmemesine yol açabilir. Her iki kolda puanlanabilmiş görevler üzerindeki etki, tüm listede ölçülmüş bir etki sayılmaz. Aynı tohum ve ilk istem, politikaların farklı araç seçimlerinden sonra oluşan bağlamları eşitlemez. Tek eğitim koşusu, tohumlar arası kararlılığı veya daha geniş SWE-bench başarısını göstermez. Aynı ilke, pilotta görülen bellek ve süre değerlerinin başka görevlere genellenmesi için de geçerlidir.
+Orijinal ölçüm 30 çiftin tamamını kapsadı. Daha önce incelenmiş görevlerde yüksek reasoning ile yapılan iki tekrar ayrı tanısal koşulardı ve üçer tam çiftte durdu. Son tekrarda kullanıcı koşuyu durdurduğunda iki kol da birer görev geçmişti. Aynı tohum ve ilk istem, politikaların farklı araç seçimlerinden sonra oluşan bağlamları eşitlemez. Tek eğitim koşusu, tohumlar arası kararlılığı veya SWE-bench başarısını ölçmez. [Eşli değerlendirme](evaluation_report.md)
 
 Etik ve güvenlik açısından çalışma, yalıtılmış İngilizce Python görevlerinde kod onarımını ölçer. Ajanın yazdığı komut ve yamalar güvenilmeyen veri olarak ele alınır. Model ağırlıkları, hesap bilgileri ve doğrulayıcı dosyaları ajan çalışma alanının dışında tutulur. Yama bağımsız çalışma alanında sınanır; başarı koşusu tek başına gerçek bir depoya uygulanacak yama önerisi değildir. Proje ağırlıkları ve izleri yerelde tutulur.
 

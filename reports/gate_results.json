@@ -29,7 +29,7 @@
       "app_id": "ap-I6RC4t23M1PvezisFicw9i",
       "evidence": ["reports/modal/pilot-f-reload.json", "reports/modal/pilot-f-optimizer-resume.json", "reports/modal/optimizer.csv", "artifacts/pilot-20261202f/checksums.sha256"]
     },
-    "G4": {"status": "IN_PROGRESS", "reason": "Pilot gate passed and the bounded main training is active. Matched evaluation requires a separately reloaded final training checkpoint.", "run_id": "train-20261202a", "app_id": "ap-lF3Uf9SG0zJnraB5iKnczt"},
-    "G5": {"status": "PENDING", "reason": "Final training checkpoint and paired evaluation are pending."}
+    "G4": {"status": "PASS", "scope": "Main training, separate checkpoint reload, and original BF16 paired evaluation", "reason": "Three optimizer updates were recorded and the independently reloaded checkpoint was scored on all 30 frozen matched tasks. Base and LoRA each passed 8. The scientific result is INCONCLUSIVE.", "run_id": "train-20261202a", "app_id": "ap-lF3Uf9SG0zJnraB5iKnczt", "evidence": ["reports/main_results.json", "reports/paired-complete/summary.json"]},
+    "G5": {"status": "PENDING", "reason": "The PEFT checkpoint has been verified. Optional merged export, quantization and laptop validation remain unmeasured."}
   }
 }
