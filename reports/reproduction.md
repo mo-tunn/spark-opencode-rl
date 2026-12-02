@@ -36,4 +36,14 @@ uv sync --locked --python 3.12 --no-default-groups --group broker
 & .venv-broker/Scripts/openenv.exe harbor info --harness opencode --json
 ```
 
-Authenticated Modal commands and credit prerequisites are in the runbook. The local tests do not substitute for qualification of a real paid pilot. [CLI runbook](../docs/modal_runbook.md)
+Authenticated Modal preparation, bounded launch commands and monitored app operations are in the runbook. The isolated task controls can be reproduced with `wsl -d Ubuntu -- env PYTHONPATH=src python3 scripts/qualify-data.py --output artifacts/local-task-qualification-repeat`. The local BF16 broker contract and the upstream TRL CPU fixture are independently executable with the pinned interpreters.
+
+```powershell
+& .venv-policy/Scripts/python.exe scripts/capture-contract.py --snapshot .cache/upstream/model --broker-python .venv-broker/Scripts/python.exe --output artifacts/local-bf16-openenv-repeat
+& .venv-policy/Scripts/python.exe scripts/test-trl-adapter.py .cache/upstream/model artifacts/local-trl-fork-repeat
+./scripts/modal-ops.ps1 -Action fetch -RunId <completed-run-id>
+python scripts/report-runs.py artifacts/<completed-run-id>
+uv run --locked --no-default-groups --with matplotlib==3.10.8 python scripts/plot-modal-runs.py
+```
+
+The local tests and tests with synthetic traces address specific contracts. The paid pilot supplies the real Spark/OpenCode traces needed for qualification. [CLI runbook](../docs/modal_runbook.md)

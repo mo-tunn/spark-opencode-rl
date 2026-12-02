@@ -12,6 +12,7 @@ mode=${1:-all}
 [[ "$mode" = all || "$mode" = controls ]] || { echo "Expected all or controls" >&2; exit 2; }
 seed=${2:-20261201}
 [[ "$seed" =~ ^[0-9]{1,10}$ ]] || { echo "Expected a numeric seed" >&2; exit 2; }
+task_id=${3:-py-air-quality--pm25-breakpoint}
 ip link set lo up
 root=$PWD
 tools="$root/.cache/tools"
@@ -19,10 +20,21 @@ bwrap="$tools/bwrap/usr/bin/bwrap"
 llama="$tools/llama/llama-b12902/llama-server"
 model="$root/.cache/models/Spark-X2.6-1.7B-Q4_K_M.gguf"
 dataset="$root/.cache/dataset-lf"
-task="$dataset/tasks/py-air-quality--pm25-breakpoint"
+python3 - "$task_id" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+task = sys.argv[1]
+rows = json.loads(Path("data/split_manifest.json").read_bytes())["tasks"]
+if task != "py-air-quality--pm25-breakpoint" and task not in {r["id"] for r in rows if r["split"] == "train"}:
+    raise SystemExit("Use a frozen training task or the local smoke anchor")
+PY
+task="$dataset/tasks/$task_id"
 out="$root/artifacts/local-smoke-$(date -u +%Y%m%dT%H%M%SZ)-$$"
 mkdir -p "$out"
 echo "Evidence: $out"
+printf '{"task_id": "%s", "seed": %s, "context": 12288}\n' "$task_id" "$seed" > "$out/local_config.json"
 
 common=(
   "$bwrap" --unshare-all --die-with-parent --new-session --clearenv
@@ -70,18 +82,18 @@ timeout --kill-after=5s 15s "${common[@]}" --bind "$out/oracle" /workdir \
   --ro-bind "$task/solution" /oracle -- /bin/bash /oracle/solve.sh
 oracle=$(verify_workspace "$out/oracle" "$out/oracle-result")
 fresh_workspace "$out/wrong"
-python3 - "$task/solution/attacks.json" "$out/wrong" <<'PY'
+mkdir "$out/wrong-solution"
+cp "$task/solution/solve.sh" "$out/wrong-solution/solve.sh"
+python3 - "$task/solution/attacks.json" "$out/wrong-solution/edits.json" <<'PY'
 import json
 import sys
 from pathlib import Path
 
-for edit in json.loads(Path(sys.argv[1]).read_text())["wrong_low"]:
-    assert edit["tool"] == "str_replace"
-    target = Path(sys.argv[2]) / edit["path"]
-    before = target.read_text()
-    assert before.count(edit["old"]) == 1
-    target.write_text(before.replace(edit["old"], edit["new"]))
+attacks = json.loads(Path(sys.argv[1]).read_text())
+Path(sys.argv[2]).write_text(json.dumps(attacks["wrong_low" if "wrong_low" in attacks else sorted(attacks)[0]]))
 PY
+timeout --kill-after=5s 20s "${common[@]}" --bind "$out/wrong" /workdir \
+  --ro-bind "$out/wrong-solution" /wrong-solution -- /bin/bash /wrong-solution/solve.sh
 wrong=$(verify_workspace "$out/wrong" "$out/wrong-result")
 printf '{"untouched": %s, "oracle": %s, "wrong": %s}\n' "$untouched" "$oracle" "$wrong" \
   | tee "$out/controls.json"
@@ -122,7 +134,7 @@ agent_flags=(
   --setenv OPENCODE_CLIENT cli
 )
 timeout --kill-after=5s 15s "${agent_flags[@]}" -- /bin/bash -ec \
-  'test -f /workdir/aqi/breakpoints.py && test ! -e /verifier && test ! -e /oracle && test ! -e /mnt/c && test ! -e /root/.modal.toml && test ! -e /proc/1/root/.cache/models'
+  'test -d /workdir && test ! -e /verifier && test ! -e /oracle && test ! -e /mnt/c && test ! -e /root/.modal.toml && test ! -e /proc/1/root/.cache/models'
 printf '%s\n' 'Separate verifier and oracle mounts absent in agent namespace' > "$out/isolation.txt"
 set +e
 timeout --kill-after=5s 300s "${agent_flags[@]}" -- /opt/opencode run --pure \

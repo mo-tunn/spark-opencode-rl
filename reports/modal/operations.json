@@ -11,6 +11,7 @@
     {"id": "ap-nBJZr1XaQwSJ6E12lSjQ2U", "kind": "pilot a", "outcome": "image lock validation failed before GPU"},
     {"id": "ap-5b8JDOY7LjMPnDVWGoV4Ti", "kind": "pilot b", "outcome": "single L40S loaded BF16 successfully, provider identifier KeyError, confirmed stopped"},
     {"id": "ap-TL48ohzt6HU2qPjUM15IMA", "kind": "pilot c", "outcome": "live BF16 exact tokens observed, repeatable log probability mismatch above fixed threshold, confirmed stopped"},
-    {"id": "ap-FgsaRJfE3kKroiYRS5icfQ", "kind": "pilot d", "outcome": "running with FP32 reduction and 512-token turn cap"}
+    {"id": "ap-FgsaRJfE3kKroiYRS5icfQ", "kind": "pilot d", "outcome": "two parity-qualified reward-1 episodes; fixed-port bind failures prevented a complete group"},
+    {"id": "ap-EW5GEp60Kizm2see7tcFma", "kind": "pilot e", "outcome": "running with an OS-selected capture port per episode"}
   ]
 }

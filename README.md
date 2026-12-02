@@ -4,7 +4,7 @@ This repository records the local feasibility work for an online GRPO and PEFT L
 
 ## Current state
 
-The pinned local GGUF model executed native OpenCode tools in a disposable workspace. The verifier controls passed and a local episode solved the smoke task. Cloud BF16 training and paired evaluation are pending. Modal CLI auth succeeded and the available credit balance is unverified. See [progress](docs/progress.md), [compatibility](docs/compatibility_matrix.md), and [the report](reports/article.md).
+The pinned local GGUF model executed native OpenCode tools in a disposable workspace. Single-L40S Modal pilots then produced real BF16 OpenCode traces with verified token IDs, logged probabilities and independent rewards. The optimizer and paired evaluation gates require a complete, mixed native group. See [progress](docs/progress.md), [compatibility](docs/compatibility_matrix.md), and [the report](reports/article.md).
 
 ## Local reproduction
 
@@ -28,4 +28,4 @@ python -m spark_opencode_rl seal-artifacts artifacts/<run-id>
 python -m spark_opencode_rl verify-artifacts artifacts/<run-id>
 ```
 
-The [Modal runbook](docs/modal_runbook.md) covers the authenticated CLI and the budget gate. The [protocol](docs/experiment_protocol.md) defines the holdout and statistical analysis. The candidate TRL interface preserves episode ordering and rejects prompt forks. The private Modal rollout collector and fork-safe GPU training path are unqualified.
+The [Modal runbook](docs/modal_runbook.md) covers authenticated CLI operations and budget gates. The [protocol](docs/experiment_protocol.md) defines the holdout and statistical analysis. The synchronous TRL adapter computes stock GRPO loss on exact per-turn inputs and weights each episode equally. An actual policy update and a subsequent native rollout using that policy are required before the main run.

@@ -39,9 +39,10 @@ def collect(args, policy, endpoint: PolicyEndpoint, engine_url: str, row: dict, 
 
     episode_id = f"{group_id}-{index}"
     start = time.monotonic()
-    if args.deadline - start < 125:
+    required_seconds = 285 if only_score else 125
+    if args.deadline - start < required_seconds:
         raise TimeoutError("Insufficient time for a fresh sandbox and teardown")
-    agent_timeout = min(180, int(args.deadline - start - 95))
+    agent_timeout = 180 if only_score else min(180, int(args.deadline - start - 95))
     sandbox_timeout = agent_timeout + 75
     record = {"episode_id": episode_id, "group_id": group_id, "task_id": row["id"],
               "policy": version, "seed": seed, "split": row.get("split", "train_smoke"),
@@ -213,15 +214,23 @@ def run(args) -> None:
     if args.stage == "eval":
         with endpoint.listen() as engine_url:
             for index, row in enumerate(rows):
-                if args.deadline - time.monotonic() < 240:
+                # Both arms receive the same full 180-second agent limit.
+                if args.deadline - time.monotonic() < 600:
                     break
                 to_seed = group_seeds(20261202, row["id"])[0]
                 for arm in ("base", "tuned"):
                     context = policy.disable_adapter() if arm == "base" else nullcontext()
                     tag = "base:" + REVISION if arm == "base" else "tuned:" + adapter_hash(policy)
                     with context:
-                        collect(args, policy, endpoint, engine_url, row, f"eval-{index:03d}-{arm}",
-                                tag, to_seed, 0, only_score=True)
+                        try:
+                            collect(args, policy, endpoint, engine_url, row, f"eval-{index:03d}-{arm}",
+                                    tag, to_seed, 0, only_score=True)
+                        except TimeoutError:
+                            append(args.output / "episodes.jsonl", {
+                                "group_id": f"eval-{index:03d}-{arm}", "seed": to_seed,
+                                "task_id": row["id"], "scored": False,
+                                "failure": "insufficient time for the common agent limit",
+                            })
         return
 
     trainer = EpisodeGRPO(policy, tokenizer, [row["id"] for row in rows], args.output)
