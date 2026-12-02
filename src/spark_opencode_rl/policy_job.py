@@ -43,10 +43,12 @@ def collect(args, policy, endpoint: PolicyEndpoint, engine_url: str, row: dict, 
 
     episode_id = f"{group_id}-{index}"
     start = time.monotonic()
-    required_seconds = args.agent_timeout_seconds + 105 if only_score else 125
+    full_episode_time = only_score or args.agent_timeout_seconds > 180
+    required_seconds = args.agent_timeout_seconds + 105 if full_episode_time else 125
     if args.deadline - start < required_seconds:
         raise TimeoutError("Insufficient time for a fresh sandbox and teardown")
-    agent_timeout = args.agent_timeout_seconds if only_score else min(180, int(args.deadline - start - 95))
+    agent_timeout = (args.agent_timeout_seconds if full_episode_time else
+                     min(args.agent_timeout_seconds, int(args.deadline - start - 95)))
     sandbox_timeout = agent_timeout + 75
     episode = {"episode_id": episode_id, "group_id": group_id, "task_id": row["id"],
               "policy": version, "seed": seed, "split": row.get("split", "train_smoke"),
@@ -237,6 +239,12 @@ def run(args) -> None:
         rows = [row for row in rows if row["id"] in qualified]
         if not rows or {row["id"] for row in rows} != qualified:
             raise ValueError("Training selection conflicts with the frozen train split")
+        if args.training_task_order:
+            order = json.loads(args.training_task_order.read_bytes())
+            if len(order) != len(rows) or set(order) != qualified:
+                raise ValueError("Training schedule must cover the qualified training split")
+            by_id = {row["id"]: row for row in rows}
+            rows = [by_id[task_id] for task_id in order]
     lock = {"stage": args.stage, "gpu": gpu.name, "revision": REVISION,
             "workspace_image": args.workspace_image, "run_id": args.run_id,
             "cuda": torch.version.cuda, "torch": torch.__version__,
@@ -287,7 +295,8 @@ def run(args) -> None:
                             })
         return
 
-    trainer = EpisodeGRPO(policy, tokenizer, [row["id"] for row in rows], args.output)
+    trainer = EpisodeGRPO(policy, tokenizer, [row["id"] for row in rows], args.output,
+                          context_limit=args.model_context_limit)
     first_update = None
     if args.stage == "pilot":
         smoke_hash = digest_tree(args.tasks / SMOKE_TASK / "environment")
@@ -325,7 +334,8 @@ def run(args) -> None:
                        "next_group_index": index, "last_update_group_index": last_update_group,
                        "limit": args.max_groups_without_update, "optimizer_step": trainer.step})
                 break
-            row = rows[index % len(rows)]
+            schedule_index = index - start_version if args.training_task_order else index
+            row = rows[schedule_index % len(rows)]
             group = f"g{index:05d}"
             version = f"{trainer.step}:{adapter_hash(policy)}"
             seeds = scheduled_group_seeds(args.stage, group, row["id"], args.run_id, args.replacement_seeds)
@@ -355,14 +365,14 @@ def run(args) -> None:
                 if stop_for_budget:
                     break
                 continue
-            check_group(tuple(episodes), 12288)
+            check_group(tuple(episodes), args.model_context_limit)
             if args.stage == "pilot" and not any(len(ep.turns) >= 2 for ep in episodes):
                 raise InvalidTrace("Pilot requires an actual multi-turn action trace")
             for ep in episodes:
                 from .traces import prefix_rollout, PromptFork
 
                 try:
-                    prefix_rollout(ep, 12288)
+                    prefix_rollout(ep, args.model_context_limit)
                     fork = False
                 except PromptFork:
                     fork = True
@@ -424,6 +434,7 @@ def main() -> None:
     parser.add_argument("--max-groups-without-update", type=int, default=0)
     parser.add_argument("--expected-eval-adapter")
     parser.add_argument("--qualified-tasks", type=Path)
+    parser.add_argument("--training-task-order", type=Path)
     parser.add_argument("--evaluation-task-ids", type=Path)
     parser.add_argument("--full-precision-bf16-reduction", action="store_true")
     parser.add_argument("--pilot-task")

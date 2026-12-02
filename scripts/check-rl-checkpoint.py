@@ -104,6 +104,10 @@ def main() -> None:
         record["next_native_trace_sha256"] = hash_file(next_trace)
         record["full_precision_bf16_reduction"] = bool(launch.get("full_precision_bf16_reduction"))
         record["turn_limit"] = int(launch.get("turn_limit", 768))
+        if launch.get("training_runtime"):
+            record["training_runtime"] = launch["training_runtime"]
+            record["workspace_image"] = launch["workspace_image"]
+            record["config_sha256"] = launch["config_sha256"]
     atomic_write(args.output, canonical_json(record))
     print(canonical_json(record).decode())
 

@@ -81,7 +81,6 @@ def stage_job(spec: dict) -> dict:
             command += ["--resume-adapter-sha256", resume["adapter_sha256"],
                         "--resume-optimizer-step", str(resume["optimizer_step"]),
                         "--start-group-index", str(spec["start_group_index"]),
-                        "--replacement-seeds", str(spec["replacement_seeds"]),
                         "--max-groups-without-update", str(spec["max_groups_without_update"])]
         if spec["stage"] == "eval":
             command += ["--expected-eval-adapter", spec["bf16_adapter_sha256"]]
@@ -89,6 +88,12 @@ def stage_job(spec: dict) -> dict:
         selection = root / "qualified_tasks.json"
         atomic_write(selection, canonical_json(spec["qualified_tasks"]))
         command += ["--qualified-tasks", str(selection)]
+    if spec.get("training_task_order"):
+        order = root / "training-task-order.json"
+        atomic_write(order, canonical_json(spec["training_task_order"]))
+        command += ["--training-task-order", str(order)]
+    if spec.get("replacement_seeds"):
+        command += ["--replacement-seeds", str(spec["replacement_seeds"])]
     if spec.get("evaluation_task_ids"):
         selection = root / "evaluation-task-ids.json"
         atomic_write(selection, canonical_json(spec["evaluation_task_ids"]))
@@ -117,8 +122,9 @@ def stage_job(spec: dict) -> dict:
                                   ("training.pt", "training_state_sha256")):
                 if hash_file(checkpoint_root / relative) != spec["resume"][key]:
                     raise ValueError("Remote resume bytes differ from the independently reloaded checkpoint")
+        if spec.get("training_payload_sha256"):
             audit = verify_packaged_split(Path("/opt/tasks"), spec["split_sha256"], "train",
-                                          spec["qualified_tasks"])
+                                          spec.get("qualification_tasks") or spec["qualified_tasks"])
             if audit["payload_sha256"] != spec["training_payload_sha256"]:
                 raise ValueError("Remote training task bytes differ from frozen qualification")
             atomic_write(root / "training-input-audit.json", canonical_json(audit))
@@ -188,24 +194,49 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
            episode_token_limit: int = 4096, enable_thinking: bool = False,
            reasoning_effort: str = "high", model_context_limit: int = 12288,
            opencode_context_limit: int = 12288, agent_timeout_seconds: int = 180,
-           action_limit: int = 12, disable_title: bool = False):
+           action_limit: int = 12, disable_title: bool = False, main_training: bool = False):
     if not RUN_ID.fullmatch(run_id) or not run_id.startswith(STAGE + "-"):
         raise ValueError("Run ID must match the configured stage")
     if not re.fullmatch(r"im-[A-Za-z0-9]+", workspace_image) or groups < 1:
         raise ValueError("Expected a preflighted workspace image ID and positive group count")
     if turn_limit not in (512, 768, 2048, 4096, 8192) or episode_token_limit < turn_limit:
         raise ValueError("Invalid per-turn or per-episode generation budget")
-    if enable_thinking and model_context_limit < opencode_context_limit + turn_limit:
+    if (enable_thinking or main_training) and model_context_limit < opencode_context_limit + turn_limit:
         raise ValueError("Model context must fit the OpenCode prompt and a full generation turn")
     if reasoning_effort not in ("low", "high"):
         raise ValueError("Spark reasoning effort must be low or high")
     if not 180 <= agent_timeout_seconds <= 300 or not 12 <= action_limit <= 20:
         raise ValueError("Agent time or action limit is outside the supported range")
-    if STAGE != "eval" and (enable_thinking or agent_timeout_seconds != 180
-                            or action_limit != 12 or disable_title):
+    if STAGE != "eval" and not main_training and (enable_thinking or agent_timeout_seconds != 180
+                                                  or action_limit != 12 or disable_title):
         raise ValueError("Diagnostic runtime settings are eval only")
     config_path = Path("configs/diagnostic-eval.toml" if STAGE == "eval" and enable_thinking
                        else "configs/experiment.toml")
+    training_profile = None
+    training_runtime = None
+    if main_training:
+        if STAGE not in ("train", "pilot") or (STAGE == "train" and not checkpoint):
+            raise ValueError("The main training profile requires a resumed train or its qualification")
+        config_path = Path("configs/main-train.toml")
+        training_profile = load_toml(config_path)
+        frozen_rollout = training_profile["rollout"]
+        training_runtime = {
+            "turn_limit": turn_limit, "episode_token_limit": episode_token_limit,
+            "model_context_limit": model_context_limit, "opencode_context_limit": opencode_context_limit,
+            "agent_timeout_seconds": agent_timeout_seconds, "action_limit": action_limit,
+            "disable_title": disable_title, "enable_thinking": enable_thinking,
+            "reasoning_effort": reasoning_effort,
+            "full_precision_bf16_reduction": full_precision_bf16_reduction,
+            "replacement_seeds": frozen_rollout["replacement_seeds"],
+        }
+        if training_runtime != frozen_rollout:
+            raise ValueError("Rollout settings differ from the frozen main training profile")
+        if STAGE == "pilot":
+            frozen_pilot = training_profile["qualification"]
+            if (checkpoint or groups != frozen_pilot["groups"] or seconds != frozen_pilot["worker_seconds"]
+                    or HARD_TIMEOUT != frozen_pilot["hard_timeout_seconds"]
+                    or pilot_task.split(",") != frozen_pilot["tasks"]):
+                raise ValueError("Qualification must match the frozen main training profile")
     if STAGE == "eval" and enable_thinking:
         config = load_toml(config_path)
         expected = config["paired_eval"]
@@ -233,6 +264,10 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
             raise ValueError("Numerical reduction setting differs from the qualified pilot")
         if STAGE == "train" and evidence.get("turn_limit", 768) != turn_limit:
             raise ValueError("Turn budget differs from the qualified pilot")
+        if training_runtime and (evidence.get("training_runtime") != training_runtime
+                                 or evidence.get("workspace_image") != workspace_image
+                                 or evidence.get("config_sha256") != hash_file(config_path)):
+            raise ValueError("The exact main training profile has not passed qualification")
         proof_sha256 = hash_file(Path(pilot_proof))
     split_path = Path("data/split_manifest.json")
     resolved = json.loads(split_path.read_bytes())
@@ -273,7 +308,16 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
         requested = pilot_task.split(",")
         if STAGE != "pilot" or len(set(requested)) != len(requested) or set(requested) - candidates:
             raise ValueError("A pilot override must select a frozen training task")
+    qualification_tasks = None
+    if training_profile and STAGE == "pilot":
+        qualification_tasks = [row["id"] for row in resolved["tasks"]
+                               if row["split"] == "train" and row["id"] in requested]
+        if len(qualification_tasks) != groups:
+            raise ValueError("Qualification can use only frozen training tasks")
+        training_payload_sha256 = verify_packaged_split(
+            Path(".cache/modal/tasks"), split_sha256, "train", qualification_tasks)["payload_sha256"]
     qualified = []
+    training_task_order = None
     if STAGE == "train":
         if not qualification:
             raise ValueError("Training requires verifier control qualification")
@@ -288,12 +332,20 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
             raise ValueError("No training task passed all verifier controls")
         qualification_sha256 = hash_file(Path(qualification))
         if checkpoint:
-            config_path = Path("configs/continuation-train.toml")
-            frozen = load_toml(config_path)["continuation"]
-            runtime = {"parent_checkpoint": checkpoint, "turn_limit": turn_limit,
-                       "episode_token_limit": episode_token_limit, "model_context_limit": model_context_limit,
-                       "opencode_context_limit": opencode_context_limit, "scheduled_groups": groups,
-                       "worker_seconds": seconds, "hard_timeout_seconds": HARD_TIMEOUT}
+            runtime = {"parent_checkpoint": checkpoint, "scheduled_groups": groups}
+            if training_profile:
+                frozen = training_profile["continuation"]
+                priority = frozen["priority_tasks"]
+                if len(set(priority)) != len(priority) or set(priority) - set(qualified):
+                    raise ValueError("Priority tasks must be a subset of the qualified training split")
+                training_task_order = priority + [task_id for task_id in qualified if task_id not in priority]
+            else:
+                config_path = Path("configs/continuation-train.toml")
+                frozen = load_toml(config_path)["continuation"]
+                runtime.update({"turn_limit": turn_limit, "episode_token_limit": episode_token_limit,
+                                "model_context_limit": model_context_limit,
+                                "opencode_context_limit": opencode_context_limit,
+                                "worker_seconds": seconds, "hard_timeout_seconds": HARD_TIMEOUT})
             if (any(frozen[key] != value for key, value in runtime.items()) or not checkpoint_proof
                     or len(qualified) != frozen["qualified_task_count"]):
                 raise ValueError("Resume must match the frozen config and provide its checkpoint reload proof")
@@ -313,8 +365,13 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
             training_payload_sha256 = verify_packaged_split(Path(".cache/modal/tasks"), split_sha256,
                                                             "train", qualified)["payload_sha256"]
             continuation_settings = {key: frozen[key] for key in
-                                     ("start_group_index", "replacement_seeds", "max_groups_without_update")}
-    available = check_launch(STAGE, seconds, credit, committed_total, committed_stage)
+                                     ("start_group_index", "max_groups_without_update")}
+            continuation_settings["replacement_seeds"] = (
+                training_runtime["replacement_seeds"] if training_runtime else frozen["replacement_seeds"])
+    if training_runtime and STAGE == "pilot":
+        continuation_settings["replacement_seeds"] = training_runtime["replacement_seeds"]
+    budget_stage = "train" if main_training else STAGE
+    available = check_launch(budget_stage, seconds, credit, committed_total, committed_stage)
     if seconds < 180 or seconds + 45 > HARD_TIMEOUT or HARD_TIMEOUT > available:
         raise ValueError(f"Execution/worker timeout exceeds budget. Maximum hard timeout {available} s")
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
@@ -326,6 +383,8 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
             "split_sha256": split_sha256, "lock_sha256": hash_file(Path("uv.lock")),
             "config_sha256": hash_file(config_path),
             "qualified_tasks": qualified,
+            "training_task_order": training_task_order,
+            "qualification_tasks": qualification_tasks,
             "pilot_proof_sha256": proof_sha256,
             "qualification_sha256": qualification_sha256,
             "training_payload_sha256": training_payload_sha256,
@@ -346,6 +405,8 @@ def launch(run_id: str, workspace_image: str, seconds: int, credit: str = "",
             "agent_timeout_seconds": agent_timeout_seconds,
             "action_limit": action_limit,
             "disable_title": disable_title,
+            "training_runtime": training_runtime,
+            "budget_stage": budget_stage,
             "available_credit_usd": credit, "hourly_upper_bound_usd": "3.5",
             "committed_total_usd": committed_total, "committed_stage_usd": committed_stage} | continuation_settings
     print("Spark launch " + json.dumps(spec, sort_keys=True), flush=True)

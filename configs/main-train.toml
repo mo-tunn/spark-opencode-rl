@@ -1,0 +1,36 @@
+[rollout]
+turn_limit = 2048
+episode_token_limit = 8192
+model_context_limit = 12288
+opencode_context_limit = 10240
+agent_timeout_seconds = 240
+action_limit = 16
+disable_title = true
+enable_thinking = false
+reasoning_effort = "high"
+full_precision_bf16_reduction = true
+replacement_seeds = 2
+
+[qualification]
+groups = 3
+worker_seconds = 1800
+hard_timeout_seconds = 1890
+tasks = [
+    "py-ev-charging--dc-price",
+    "py-sensor-calibration--decimal-comma",
+    "py-survey-nps--nps-promoters",
+]
+
+[continuation]
+parent_checkpoint = "train-20261202b/checkpoints/00007-00025"
+start_group_index = 26
+scheduled_groups = 50
+qualified_task_count = 50
+max_groups_without_update = 8
+priority_tasks = [
+    "py-astro-units--implement-format-duration",
+    "py-timesheet-pay--raise-overtime-threshold",
+    "py-tide-table--next-high-water",
+    "py-shop-tax--free-shipping",
+    "py-invoice-series--yearly-restart",
+]
