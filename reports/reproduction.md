@@ -76,6 +76,17 @@ python scripts/report-final.py $result --closure $closure
 
 The outputs are `reports/main_results.md` and `reports/main_results.json`, with the sealed task table in `reports/paired/tasks.csv`. A missing closure snapshot or missing app evidence does not imply that resources were stopped.
 
+For a local resume compatibility smoke, the following command loads the pilot adapter, AdamW slots and CPU RNG in two fresh processes. Each process applies one in-memory AdamW transition with zero gradients and checks the counters and resulting adapter hash. It saves no changed weights and uses no task data. It does not prove that a CUDA worker was restarted.
+
+```powershell
+$env:PYTHONPATH='src'
+$env:HF_HUB_OFFLINE='1'
+$env:TRANSFORMERS_OFFLINE='1'
+$env:HF_MODULES_CACHE=(Join-Path (Get-Location) '.cache/hf-model-modules')
+& .venv-policy/Scripts/python.exe scripts/check-optimizer-resume.py artifacts/pilot-20261202f/checkpoints/00001-00001 `
+  --output artifacts/pilot-20261202f-launch/optimizer-resume-smoke.json
+```
+
 ### Optional local merged BF16 and GGUF
 
 These steps require a measured paired BF16 result and CLI-confirmed teardown. They load the same final evaluated adapter in the locked CPU policy environment. The BF16 merge preserves the pinned Spark config, remote code, tokenizer and standalone Jinja template. Before saving, it checks three fixed non-holdout token sequences against the unmerged adapted model (mean absolute log probability error ≤ 0.03, maximum ≤ 0.10). The reload command requires matching prompts and reproduces the merged probes in a separate process. These checks do not measure held-out GGUF performance.

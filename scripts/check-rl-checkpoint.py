@@ -39,7 +39,8 @@ def main() -> None:
     if not rng["torch_rng"].numel() or not rng["cuda_rng"].numel():
         raise ValueError("Checkpoint has an empty RNG state")
     policy, tokenizer = load_policy(args.model, "cpu", enable_lora=False)
-    loaded = PeftModel.from_pretrained(policy, args.checkpoint / "adapter", is_trainable=True).eval()
+    loaded = PeftModel.from_pretrained(policy, args.checkpoint / "adapter", is_trainable=True,
+                                       device_map={"": "cpu"}).eval()
     reloaded_hash = adapter_hash(loaded)
     if reloaded_hash != saved["adapter_sha256"]:
         raise ValueError("Actual reloaded adapter differs from its committed hash")

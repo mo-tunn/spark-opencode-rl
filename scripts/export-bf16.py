@@ -131,7 +131,7 @@ def main() -> None:
         raise ValueError("Optional export needs at least 12 GiB of working disk space")
     base, tokenizer = load_policy(args.model, "cpu", enable_lora=False)
     model = PeftModel.from_pretrained(base, checkpoint / "adapter", is_trainable=False,
-                                      autocast_adapter_dtype=False).eval()
+                                      autocast_adapter_dtype=False, device_map={"": "cpu"}).eval()
     if adapter_hash(model) != proof["bf16_adapter_sha256"]:
         raise ValueError("Local PEFT BF16 tensors differ from the evaluated adapter")
     inputs, before = probe_rows(model, tokenizer)
