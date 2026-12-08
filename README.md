@@ -149,12 +149,92 @@ context path were pursued at all.
 [`reports/l40s-batch-profile-step16.md`](reports/l40s-batch-profile-step16.md) ·
 [`reports/efficiency-architecture-comparison.md`](reports/efficiency-architecture-comparison.md)
 
+## Harness adaptation: token and tool-call evidence
+
+The policy was never given a simplified tool API. OpenCode `v1.19.6` built the
+prompt, emitted the tool schema, parsed the model's calls and executed them.
+These are the measurements that show the model actually drove that loop.
+
+**The native loop ran end to end.** The first successful local episode completed
+11 agent steps — 4 reads, 1 edit, 4 `bash` calls and 2 failed `glob` calls — and
+the independent verifier returned 1.0. In the BF16 native qualification pilot the
+first task produced four independently seeded OpenCode episodes and one real
+GRPO update over 44 action rows; all 52 audited native action calls passed the
+replay gate.
+
+**Tool calls parsed at scale.** The Step 19 FP16 screen parsed **724 tool calls
+across 78 scored episodes** (≈9.3 per episode); the same screen recorded 442
+base-arm and 395 tuned-arm native tool events across all 83 attempts. Across the
+Q4 32K runs, arms averaged 12.4–16.1 native tool events and 8.7–15.8 model calls
+per episode, with 1,914–4,070 output tokens. There is deliberately no separate
+"invalid call" counter: this telemetry counts an OpenCode `tool_use` with status
+`error`, which can be a malformed argument *or* a downstream execution failure,
+so the invalid-call rate is reported as **unmeasured** rather than guessed.
+
+**The token contract held on real tool calls, not just on fixtures.**
+
+| Audit | Scope | Result |
+| --- | --- | --- |
+| Native qualification (BF16) | 52 native action calls | all passed; peak max logprob error 0.1212, largest per-call MAE 0.0137 |
+| Pilot f trace audit | 58 turns / 5,678 action tokens | MAE 0.02070, max 0.20990 — inside the 0.03 / 0.22 gate |
+| First graded episode | 6 action turns / 1,527 action tokens | captured IDs and log-probs matched teacher-forced replay |
+| Main training | 304 attempts | 218 scored, 82 parity rejects (27%) |
+
+**Tool errors were rare and did not explain failures.** In the primary paired
+evaluation, 40 of 44 failed episodes recorded no native-tool error at all, 4
+recorded one or more, and two *passing* episodes also had tool errors. The
+dominant recorded failure was an incomplete or wrong patch; hitting the 512-token
+turn cap is associated with failure (21 of 44 failed episodes) but does not
+explain most of it, and the traces do not show the model failing to call tools.
+
+**Behavior did shift on the harness, but not consistently.** Matched FP16
+comparisons on the same tasks and seeds show a real output-efficiency signal:
+
+| Measurement | Step 19 vs base (28 common scored pairs) | Step 41 vs base (27 common scored pairs) |
+| --- | --- | --- |
+| Output tokens | 24,406 → 21,076 | 1,033.6 → 717.3 per episode (−30.6%) |
+| Prompt tokens | 1,682,476 → 1,601,066 | — |
+| Prompt + output tokens | — | −5.5% |
+| Model calls | 243 → 234 | 9.15 → 8.70 per episode |
+| OpenCode tool calls | 260 → 240 | 9.33 → 8.81 per episode |
+| Tool error events | 17 → 9 | 18/252 → 7/238 |
+| `bash` calls | — | 97 → 97 |
+| Mean episode time | 99.8 s → 108.6 s | 109.4 s → 105.3 s |
+
+Step 19 figures are totals over the 28 pairs; Step 41 figures are per-episode
+means over 27 pairs. Both come from the same paired ledgers, so the direction of
+each change is comparable even though the units differ.
+
+Concrete examples: on `py-worker-settings--bool-env` Step 41 emitted a
+surgical patch that only coerced the requested `debug` value (16 → 6 tool calls,
+237.5 s → 80.6 s), and on a marina-berths seed it produced the same one-line fix
+as the base in 11 instead of 16 tool calls. The Step 19 run cut tool-error events
+from 17 to 9 across the 28 common scored pairs (11 to 5 on the 12 pairs both
+policies solved), and its own report calls this a **positive OpenCode adaptation
+signal in output efficiency**.
+
+Counter-evidence matters here. In the Q4 thinking-disabled run the Step 41 arm
+used *more* tool events and wall time than its base (14.63 vs 12.43 events,
+46.9 s vs 27.0 s) and scored the same 15/30, so the efficiency effect is
+runtime-dependent and small. The honest summary: the policy learned to operate
+the OpenCode interface — valid multi-turn tool calls, correct call format,
+occasionally more targeted edits — but that is **harness competence, not better
+task completion**.
+
+The reasoning channel was exercised separately: with high thinking the first
+passing receipt contains reasoning across seven model responses, and with thinking
+disabled the closed prefix produced **zero reasoning events across 10 model calls
+and 9 native tool events**, while tool calls continued to parse normally.
+
 ## What worked, and what did not
 
 **Worked**
 
 - Running the official OpenCode tool loop against a local/remote policy without
   touching the agent implementation.
+- The model actually emitting and parsing valid multi-turn tool calls: 724
+  parsed calls in a single screen, 52/52 audited native action calls inside the
+  parity gate, and real read/edit/bash/glob steps in the first local episode.
 - Exact capture plus a hard parity gate: 72% of attempts were accepted with no
   approximation of the loss path.
 - Real GRPO updates from genuinely mixed reward groups, with adapter hashes and
