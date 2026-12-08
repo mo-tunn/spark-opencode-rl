@@ -17,6 +17,7 @@ class Budget:
     hourly_rate_ceiling: Decimal
     cleanup_seconds: int = 120
     fixed_cost_ceiling: Decimal = Decimal("0.15")
+    spend_remaining_credit: bool = False
 
     def timeout_seconds(self) -> int:
         if self.verified_credit is None:
@@ -29,11 +30,17 @@ class Budget:
             raise ValueError("Unknown stage or invalid upper-bound rate")
         if self.committed_stage > self.committed_total or self.cleanup_seconds < 0:
             raise ValueError("Inconsistent budget ledger")
-        available = min(
-            self.verified_credit - RESERVE,
-            AUTOMATION_LIMIT - self.committed_total,
-            STAGE_LIMITS[self.stage] - self.committed_stage,
-        ) - self.fixed_cost_ceiling
+        if self.spend_remaining_credit:
+            if self.stage != "train":
+                raise ValueError("Spending the remaining credit is restricted to training")
+            available = self.verified_credit
+        else:
+            available = min(
+                self.verified_credit - RESERVE,
+                AUTOMATION_LIMIT - self.committed_total,
+                STAGE_LIMITS[self.stage] - self.committed_stage,
+            )
+        available -= self.fixed_cost_ceiling
         seconds = int(3600 * available / self.hourly_rate_ceiling) - self.cleanup_seconds
         if seconds <= 0:
             raise ValueError("No execution time remains within the stage cap")

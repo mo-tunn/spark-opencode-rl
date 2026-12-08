@@ -8,7 +8,12 @@ __pycache__/
 !.env.example
 artifacts/*
 !artifacts/.gitkeep
+local-inference/
+.freebuff/
+*.pid
+/26704
 *.safetensors
 *.gguf
+!adapters/**/*.safetensors
 kaggle.json
 kaggle (*).json

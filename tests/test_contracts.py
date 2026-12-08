@@ -7,9 +7,10 @@ from spark_opencode_rl.artifacts import create_checksums, verify_checksums
 from spark_opencode_rl.budget import Budget
 from spark_opencode_rl.evaluate import paired_summary
 from spark_opencode_rl.episode_grpo import action_rows
+from spark_opencode_rl.lineage import checkpoint_lineage
 from spark_opencode_rl.provider import format_reply
 from spark_opencode_rl.traces import Episode, InvalidTrace, PromptFork, Turn, check_group, parity, prefix_rollout
-from spark_opencode_rl.train import group_seeds, rollout_rows
+from spark_opencode_rl.train import group_seeds, rollout_rows, scheduled_group_seeds
 
 
 @pytest.fixture
@@ -291,3 +292,44 @@ def test_forked_turn_rows_use_one_quarter_weight_per_episode(episode):
         assert sum(row.scale for row in active) == pytest.approx(.25)
         assert [row.scale for row in active] == pytest.approx([1/6, 1/12])
     assert rows[3].turn.prompt == fork.prompt
+
+
+def test_checkpoint_lineage_reconciles_one_optimizer_update_across_multiple_groups():
+    run_id = "train-window-fixture"
+    before, after = "a" * 64, "b" * 64
+    policy = f"0:{before}"
+    group_ids = ["g00010", "g00011"]
+    tasks = {"g00010": "task-a", "g00011": "task-b"}
+    group_stats = {}
+    group_records = []
+    episodes = []
+    for group_id in group_ids:
+        task_id = tasks[group_id]
+        rewards = [0, 0, 1, 1]
+        seeds = scheduled_group_seeds("train", group_id, task_id, run_id)
+        for slot, (reward, seed) in enumerate(zip(rewards, seeds, strict=True)):
+            episodes.append({"episode_id": f"{group_id}-{slot}", "group_id": group_id,
+                             "task_id": task_id, "start_hash": "start", "policy": policy,
+                             "seed": seed, "reward": reward, "split": "train", "scored": True,
+                             "action_turns": 1})
+        stats = {"group_id": group_id, "task_id": task_id,
+                 "episode_ids": [f"{group_id}-{slot}" for slot in range(4)],
+                 "rewards": rewards, "advantages": [-1.0, -1.0, 1.0, 1.0],
+                 "training_rows": 4, "processed_action_tokens": 4,
+                 "effective_loss_tokens": 4, "zero_advantage_group": False}
+        group_stats[group_id] = stats
+        group_records.append(stats | {"policy_version": policy, "optimizer_step": 1,
+                                      "updated": True, "window_end": group_ids[-1]})
+    step = {"group_id": group_ids[-1], "window_groups": group_ids,
+            "complete_group_ids": group_ids, "contributing_groups": group_ids,
+            "group_stats": group_stats, "policy_version": policy,
+            "adapter_sha256_before": before, "adapter_sha256_after": after,
+            "optimizer_step": 1, "updated": True, "loss": 0.1, "gradient_norm": 0.2,
+            "training_rows": 8, "effective_loss_tokens": 8}
+    launch = {"run_id": run_id, "stage": "train", "replacement_seeds": 0,
+              "start_group_index": 10}
+    saved = {"run_id": run_id, "optimizer_step": 1, "group_index": 11,
+             "policy": f"1:{after}", "adapter_sha256": after}
+    result = checkpoint_lineage(saved, launch, {"state": "finished"}, [step], group_records, episodes)
+    assert result["optimizer_lineage_verified"]
+    assert result["native_update"]["contributing_groups"] == group_ids

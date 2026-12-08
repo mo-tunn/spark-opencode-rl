@@ -1,0 +1,27 @@
+﻿task_id,logged_attempts,scored,optimizer_steps,loss_tokens,mean_loss_tokens_per_updated_episode
+py-astro-units--implement-format-duration,11,8,"[6, 8]",8490,1061.25
+py-beehive-log--swarm-season-rule,5,3,[],0,
+py-cash-rounding--refunds-change,6,4,[],0,
+py-chess-board--implement-knight-moves,2,0,[],0,
+py-csv-join--keep-unmatched,3,1,[],0,
+py-envelope-budget--cover-overspending,4,4,[],0,
+py-ev-charging--dc-price,5,4,[7],1853,463.25
+py-invoice-series--yearly-restart,5,4,[2],3785,946.25
+py-league-fixtures--circle-method,5,4,[],0,
+py-md-linkcheck--skip-code,2,0,[],0,
+py-mortgage--implement-payment,3,1,[],0,
+py-pantry-stock--fix-restock-boundary,5,3,[],0,
+py-picking-route--two-digit-aisles,2,0,[],0,
+py-print-shop--tier-boundary,4,4,[],0,
+py-race-pace--implement-riegel,4,4,[],0,
+py-school-bus--drop-pickup-text,3,1,[],0,
+py-sensor-calibration--decimal-comma,4,4,[],0,
+py-shop-tax--free-shipping,9,8,"[3, 9]",2964,370.5
+py-sitemap--lastmod,6,4,[],0,
+py-sleep-tracker--past-midnight,4,4,[],0,
+py-sql-builder--param-order,4,4,[],0,
+py-survey-nps--nps-promoters,4,4,[5],2278,569.5
+py-tide-table--next-high-water,10,8,[4],1592,398
+py-timesheet-pay--raise-overtime-threshold,8,8,[1],1065,266.25
+py-uptime-report--nested-outages,4,4,[],0,
+py-wordle-hints--duplicate-letters,4,2,[],0,

@@ -1,0 +1,1 @@
+run_id,optimizer_step,loss,gradient_norm,training_rows,seconds,learning_rate

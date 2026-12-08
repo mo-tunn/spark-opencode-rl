@@ -1,0 +1,81 @@
+Note that running a local entrypoint in detached mode only keeps the last triggered Modal function alive after the parent process has been killed or disconnected.
+✓ Initialized. View run at 
+https://modal.com/apps/metekizilcik/main/ap-lF3Uf9SG0zJnraB5iKnczt
+✓ Created objects.
+├── ✓ Uploaded C:\Users\metehan\Desktop\spark-rl\modal_app.py
+├── ✓ Uploaded C:\Users\metehan\Desktop\spark-rl\src\spark_opencode_rl
+├── ✓ Uploaded pyproject.toml
+├── ✓ Uploaded C:\Users\metehan\Desktop\spark-rl\.cache\modal\tasks
+├── ✓ Uploaded uv.lock
+└── ✓ Created Function stage_job.
+Spark launch {"available_credit_usd": "27.00", "checkpoint": "", "committed_stage_usd": "0", "committed_total_usd": "3.00", "config_sha256": "9d79b4895965c69d6b602b49734884412ae3a441a7030a0bb2201e7e37afb963", "credit_source": "operator-attestation", "full_precision_bf16_reduction": true, "git_dirty": false, "git_revision": "ea0a02a88bfbdb70ba8a9c859c50d46d5e96d769", "groups": 16, "hard_timeout": 7290, "hourly_upper_bound_usd": "3.5", "lock_sha256": "2254d0370cf7b960905751c64f83d05a276fdcba7d939324920bfbed2ae490ab", "pilot_proof_sha256": "6d4ff5f1127ba0f627c8abac382ee785e6990e0e08b6aa6b5461beba22789551", "pilot_task": "", "qualification_sha256": "abe9eb5993fea1c07e4f2159269c315852fc695668b15d1ce8944f56d46eba1a", "qualified_tasks": ["py-wordle-hints--duplicate-letters", "py-pantry-stock--fix-restock-boundary", "py-md-linkcheck--skip-code", "py-timesheet-pay--raise-overtime-threshold", "py-picking-route--two-digit-aisles", "py-print-shop--tier-boundary", "py-mortgage--implement-payment", "py-uptime-report--nested-outages", "py-sensor-calibration--decimal-comma", "py-invoice-series--yearly-restart", "py-sql-builder--param-order", "py-beehive-log--swarm-season-rule", "py-shop-tax--free-shipping", "py-school-bus--drop-pickup-text", "py-chess-board--implement-knight-moves", "py-csv-join--keep-unmatched", "py-league-fixtures--circle-method", "py-race-pace--implement-riegel", "py-tide-table--next-high-water", "py-sitemap--lastmod", "py-envelope-budget--cover-overspending", "py-cash-rounding--refunds-change", "py-sleep-tracker--past-midnight", "py-survey-nps--nps-promoters", "py-astro-units--implement-format-duration", "py-ev-charging--dc-price", "py-shipping-labels--uk-postcodes", "py-housekeeping--round-up", "py-bank-ledger--positive-amounts", "py-opml-feeds--nested-outlines", "py-metro-routes--fix-bfs-queue", "py-thermostat--holiday-mode", "py-kanban-metrics--unsorted-events", "py-plant-nursery--cheapest-free", "py-bin-slotting--long-bays", "py-recipe-scaler--edge-zero-target", "py-hostel-beds--city-tax", "py-meeting-planner--wrap-midnight", "py-ebike-range--reserve", "py-flaky-tests--find-flaky", "py-cinema-seats--duplicate-in-request", "py-poker-hands--ace-low-straight", "py-sales-pivot--month-order", "py-rbac--inheritance-cycle", "py-md-footnotes--undefined-refs", "py-env-check--require-sentry", "py-rate-limiter--cap-refill", "py-playlist--fix-seconds-padding", "py-fifo-valuation--issue-fifo", "py-license-policy--allow-mpl"], "run_id": "train-20261202a", "seconds": 7200, "split_sha256": "af6a48f7c10c6ec8591730a2cddfa159d9fe106ed7a5e899ee785ebda29f1e73", "stage": "train", "turn_limit": 512, "workspace_image": "im-ZQt0hujNuGuFDV5AUFSUhD"}
+
+[1ALoading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]
+[1ALoading checkpoint shards:  50%|█████     | 1/2 [00:00<00:00,  3.13it/s]
+[1ALoading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00,  3.76it/s]
+[1ALoading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00,  3.65it/s]
+Detected kernel version 4.19.0, which is below the recommended minimum of 5.5.0; this can cause the process to hang. It is recommended to upgrade the kernel to the minimum version or higher.
+episode g00000-0 reward=0.0 actions=8
+episode g00000-1 reward=0.0 actions=7
+episode g00000-2 infrastructure or trace failure: Behavior replay mismatch: {'n': 10, 'mae': 0.03906937711522005, 'p95_error': 0.25855493545532227, 'max_error': 0.25855493545532227, 'correlation': 0.998849537355733, 'ratio_min': 0.7721666105596653, 'ratio_p95': 1.048979541402389, 'ratio_max': 1.048979541402389}
+episode g00000-2 infrastructure or trace failure: Behavior replay mismatch: {'n': 10, 'mae': 0.03906937711522005, 'p95_error': 0.25855493545532227, 'max_error': 0.25855493545532227, 'correlation': 0.998849537355733, 'ratio_min': 0.7721666105596653, 'ratio_p95': 1.048979541402389, 'ratio_max': 1.048979541402389}
+episode g00001-0 reward=1.0 actions=6
+episode g00001-1 reward=1.0 actions=5
+episode g00001-2 reward=1.0 actions=6
+episode g00001-3 infrastructure or trace failure: Behavior replay mismatch: {'n': 38, 'mae': 0.01628161379478929, 'p95_error': 0.08201360702514648, 'max_error': 0.2486872673034668, 'correlation': 0.9984384212208383, 'ratio_min': 0.7798238116580534, 'ratio_p95': 1.0051086057365022, 'ratio_max': 1.0325590068142139}
+episode g00001-3 infrastructure or trace failure: Behavior replay mismatch: {'n': 38, 'mae': 0.01628161379478929, 'p95_error': 0.08201360702514648, 'max_error': 0.2486872673034668, 'correlation': 0.9984384212208383, 'ratio_min': 0.7798238116580534, 'ratio_p95': 1.0051086057365022, 'ratio_max': 1.0325590068142139}
+episode g00002-0 infrastructure or trace failure: Behavior replay mismatch: {'n': 118, 'mae': 0.01776490659231405, 'p95_error': 0.08878898620605469, 'max_error': 0.3348731994628906, 'correlation': 0.9997112366183156, 'ratio_min': 0.8331390517854451, 'ratio_p95': 1.0484148511556717, 'ratio_max': 1.3977631368686048}
+episode g00002-0 infrastructure or trace failure: Behavior replay mismatch: {'n': 118, 'mae': 0.01776490659231405, 'p95_error': 0.08878898620605469, 'max_error': 0.3348731994628906, 'correlation': 0.9997112366183156, 'ratio_min': 0.8331390517854451, 'ratio_p95': 1.0484148511556717, 'ratio_max': 1.3977631368686048}
+episode g00003-0 reward=1.0 actions=5
+episode g00003-1 reward=1.0 actions=6
+episode g00003-2 reward=0.0 actions=5
+episode g00003-3 reward=0.0 actions=5
+saved checkpoint 00001-00003 on actual update 1
+episode g00004-0 infrastructure or trace failure: Behavior replay mismatch: {'n': 187, 'mae': 0.014366920852602468, 'p95_error': 0.062081098556518555, 'max_error': 0.2374868392944336, 'correlation': 0.9997275487452354, 'ratio_min': 0.7886072695408639, 'ratio_p95': 1.0392508016998845, 'ratio_max': 1.1903981083652153}
+episode g00004-0 infrastructure or trace failure: Behavior replay mismatch: {'n': 187, 'mae': 0.014366920852602468, 'p95_error': 0.062081098556518555, 'max_error': 0.2374868392944336, 'correlation': 0.9997275487452354, 'ratio_min': 0.7886072695408639, 'ratio_p95': 1.0392508016998845, 'ratio_max': 1.1903981083652153}
+episode g00005-0 reward=0.0 actions=11
+episode g00005-1 reward=0.0 actions=5
+episode g00005-2 reward=0.0 actions=9
+episode g00005-3 reward=0.0 actions=11
+episode g00006-0 reward=1.0 actions=5
+episode g00006-1 infrastructure or trace failure: Behavior replay mismatch: {'n': 233, 'mae': 0.006704487069711992, 'p95_error': 0.04543590545654297, 'max_error': 0.22028493881225586, 'correlation': 0.9989232084054271, 'ratio_min': 0.8022901617845815, 'ratio_p95': 1.0205828755144104, 'ratio_max': 1.1487340961599968}
+episode g00006-1 infrastructure or trace failure: Behavior replay mismatch: {'n': 233, 'mae': 0.006704487069711992, 'p95_error': 0.04543590545654297, 'max_error': 0.22028493881225586, 'correlation': 0.9989232084054271, 'ratio_min': 0.8022901617845815, 'ratio_p95': 1.0205828755144104, 'ratio_max': 1.1487340961599968}
+episode g00007-0 reward=1.0 actions=8
+episode g00007-1 reward=1.0 actions=8
+episode g00007-2 reward=1.0 actions=6
+episode g00007-3 reward=1.0 actions=6
+episode g00008-0 reward=0.0 actions=11
+episode g00008-1 reward=0.0 actions=11
+episode g00008-2 reward=0.0 actions=8
+episode g00008-3 reward=0.0 actions=11
+episode g00009-0 reward=0.0 actions=11
+episode g00009-1 reward=0.0 actions=6
+episode g00009-2 reward=0.0 actions=11
+episode g00009-3 infrastructure or trace failure: Behavior replay mismatch: {'n': 172, 'mae': 0.002156894347787683, 'p95_error': 0.001741614192724228, 'max_error': 0.2555210590362549, 'correlation': 0.9991100818644294, 'ratio_min': 0.9800103790571622, 'ratio_p95': 1.0005400791215497, 'ratio_max': 1.291134202773607}
+episode g00009-3 reward=1.0 actions=11
+saved checkpoint 00002-00009 on actual update 2
+episode g00010-0 reward=1.0 actions=5
+episode g00010-1 reward=1.0 actions=4
+episode g00010-2 reward=1.0 actions=4
+episode g00010-3 reward=1.0 actions=7
+episode g00011-0 reward=0.0 actions=4
+episode g00011-1 reward=0.0 actions=11
+episode g00011-2 reward=0.0 actions=11
+episode g00011-3 infrastructure or trace failure: Behavior replay mismatch: {'n': 112, 'mae': 0.005147523786672841, 'p95_error': 0.005736954510211945, 'max_error': 0.31252050399780273, 'correlation': 0.9934542658414499, 'ratio_min': 0.7316006280551831, 'ratio_p95': 1.0001194568215883, 'ratio_max': 1.0463988521001144}
+episode g00011-3 infrastructure or trace failure: Behavior replay mismatch: {'n': 112, 'mae': 0.005147523786672841, 'p95_error': 0.005736954510211945, 'max_error': 0.31252050399780273, 'correlation': 0.9934542658414499, 'ratio_min': 0.7316006280551831, 'ratio_p95': 1.0001194568215883, 'ratio_max': 1.0463988521001144}
+episode g00012-0 reward=1.0 actions=6
+episode g00012-1 reward=1.0 actions=9
+episode g00012-2 reward=0.0 actions=6
+episode g00012-3 reward=1.0 actions=6
+saved checkpoint 00003-00012 on actual update 3
+episode g00013-0 reward=1.0 actions=6
+episode g00013-1 infrastructure or trace failure: Behavior replay mismatch: {'n': 84, 'mae': 0.006252546004263525, 'p95_error': 0.022826015949249268, 'max_error': 0.32939648628234863, 'correlation': 0.9983682084943372, 'ratio_min': 0.719357744719707, 'ratio_p95': 1.000280971056963, 'ratio_max': 1.0283515791187408}
+episode g00013-1 infrastructure or trace failure: Behavior replay mismatch: {'n': 84, 'mae': 0.006252546004263525, 'p95_error': 0.022826015949249268, 'max_error': 0.32939648628234863, 'correlation': 0.9983682084943372, 'ratio_min': 0.719357744719707, 'ratio_p95': 1.000280971056963, 'ratio_max': 1.0283515791187408}
+episode g00014-0 infrastructure or trace failure: Behavior replay mismatch: {'n': 252, 'mae': 0.008147189983547003, 'p95_error': 0.0413966178894043, 'max_error': 0.24071216583251953, 'correlation': 0.9995613745733356, 'ratio_min': 0.7860678510146751, 'ratio_p95': 1.0199400588824816, 'ratio_max': 1.1371971819529343}
+episode g00014-0 infrastructure or trace failure: Behavior replay mismatch: {'n': 512, 'mae': 0.002136895692573554, 'p95_error': 0.008542478084564209, 'max_error': 0.3256261348724365, 'correlation': 0.9994753616212558, 'ratio_min': 0.9118385721399879, 'ratio_p95': 1.0011408461467999, 'ratio_max': 1.3848975071904166}
+episode g00015-0 reward=1.0 actions=8
+episode g00015-1 infrastructure or trace failure: Behavior replay mismatch: {'n': 268, 'mae': 0.002372175297305014, 'p95_error': 0.015977278351783752, 'max_error': 0.24181652069091797, 'correlation': 0.9994626409081983, 'ratio_min': 0.9600499787723114, 'ratio_p95': 1.0043930885831807, 'ratio_max': 1.2735604993773952}
+episode g00015-1 infrastructure or trace failure: Behavior replay mismatch: {'n': 268, 'mae': 0.002372175297305014, 'p95_error': 0.015977278351783752, 'max_error': 0.24181652069091797, 'correlation': 0.9994626409081983, 'ratio_min': 0.9600499787723114, 'ratio_p95': 1.0043930885831807, 'ratio_max': 1.2735604993773952}
+Spark result {"elapsed_seconds": 5203.89454293, "policy_exit_code": 0, "resource_upper_bound_usd": 5.0593419167375, "run_id": "train-20261202a", "state": "finished"}
+✓ App completed. View run at 
+https://modal.com/apps/metekizilcik/main/ap-lF3Uf9SG0zJnraB5iKnczt

@@ -1,0 +1,13 @@
+# One group per FP16-screened training task. All worker settings come from main-train.toml.
+checkpoint = "train-20261203k/checkpoints/00016-00062"
+screen_sha256 = "530d65ba8dacd248b795ee10ad8b3534fbd2349b88d3db33293c87ec7ec339a5"
+worker_seconds = 2280
+hard_timeout_seconds = 2370
+pilot_cap_usd = "2.70"
+tasks = [
+    "py-csv-join--keep-unmatched",
+    "py-flaky-tests--find-flaky",
+    "py-shop-tax--free-shipping",
+    "py-mortgage--implement-payment",
+    "py-school-bus--drop-pickup-text",
+]

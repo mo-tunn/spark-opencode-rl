@@ -1,0 +1,13 @@
+[continuation]
+parent_checkpoint = "train-20261202a/checkpoints/00003-00012"
+start_group_index = 16
+scheduled_groups = 50
+qualified_task_count = 50
+replacement_seeds = 2
+max_groups_without_update = 6
+turn_limit = 512
+episode_token_limit = 4096
+model_context_limit = 12288
+opencode_context_limit = 12288
+worker_seconds = 17400
+hard_timeout_seconds = 17490

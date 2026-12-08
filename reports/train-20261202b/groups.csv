@@ -1,0 +1,11 @@
+run_id,group_index,group_id,status,observed_valid_groups,reward_mean,sample_reward_variance
+train-20261202b,1,g00016,tied_rewards,1,0.0,0.0
+train-20261202b,2,g00017,tied_rewards,2,1.0,0.0
+train-20261202b,3,g00018,updated,3,0.75,0.25
+train-20261202b,4,g00019,tied_rewards,4,0.0,0.0
+train-20261202b,5,g00020,tied_rewards,5,0.0,0.0
+train-20261202b,6,g00021,tied_rewards,6,0.0,0.0
+train-20261202b,7,g00022,tied_rewards,7,0.0,0.0
+train-20261202b,8,g00023,updated,8,0.75,0.25
+train-20261202b,9,g00024,updated,9,0.25,0.25
+train-20261202b,10,g00025,updated,10,0.5,0.3333333333333333

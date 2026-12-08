@@ -1,0 +1,1 @@
+{"bf16_reduced_precision_reduction": false, "cuda": "12.8", "gpu": "NVIDIA L40S", "max_completion_tokens": 512, "max_context_tokens": 12288, "revision": "0e60633b345b19ba9f56ed1fda197acd271e8546", "run_id": "train-20261202a", "stage": "train", "torch": "2.8.0+cu128", "total_parameters": 1724405248, "trainable_parameters": 16748032, "workspace_image": "im-ZQt0hujNuGuFDV5AUFSUhD"}

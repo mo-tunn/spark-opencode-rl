@@ -1,0 +1,113 @@
+Note that running a local entrypoint in detached mode only keeps the last triggered Modal function alive after the parent process has been killed or disconnected.
+✓ Initialized. View run at 
+https://modal.com/apps/metekizilcik/main/ap-B4brW7oAeMLt6EQYXjJehL
+✓ Created objects.
+├── ✓ Uploaded C:\Users\metehan\Desktop\spark-rl\modal_app.py
+├── ✓ Uploaded C:\Users\metehan\Desktop\spark-rl\src\spark_opencode_rl
+├── ✓ Uploaded pyproject.toml
+├── ✓ Uploaded C:\Users\metehan\Desktop\spark-rl\.cache\modal\tasks
+├── ✓ Uploaded uv.lock
+└── ✓ Created Function stage_job.
+Spark launch {"action_limit": 12, "adapter_file_sha256": null, "agent_timeout_seconds": 180, "available_credit_usd": "20.40", "bf16_adapter_sha256": null, "checkpoint": "train-20261202a/checkpoints/00003-00012", "checkpoint_proof_sha256": "f77652392d6765782d91efe21dd1f66aa87c38d0925b40dde166fece272c3fca", "committed_stage_usd": "3.47094376", "committed_total_usd": "9.59269221", "config_sha256": "bbd42811f168b76a23b312d7453578108393421015044ff4bd6cb75aaa050c2d", "credit_source": "operator-attestation", "disable_title": false, "enable_thinking": false, "episode_token_limit": 4096, "evaluation_payload_sha256": null, "evaluation_task_ids": null, "full_precision_bf16_reduction": true, "git_dirty": false, "git_revision": "68cec56f1a77512a5159d913863ace06ce51bd4e", "groups": 50, "hard_timeout": 17490, "hourly_upper_bound_usd": "3.5", "lock_sha256": "2254d0370cf7b960905751c64f83d05a276fdcba7d939324920bfbed2ae490ab", "max_groups_without_update": 6, "model_context_limit": 12288, "opencode_context_limit": 12288, "pilot_proof_sha256": "6d4ff5f1127ba0f627c8abac382ee785e6990e0e08b6aa6b5461beba22789551", "pilot_task": "", "qualification_sha256": "abe9eb5993fea1c07e4f2159269c315852fc695668b15d1ce8944f56d46eba1a", "qualified_tasks": ["py-wordle-hints--duplicate-letters", "py-pantry-stock--fix-restock-boundary", "py-md-linkcheck--skip-code", "py-timesheet-pay--raise-overtime-threshold", "py-picking-route--two-digit-aisles", "py-print-shop--tier-boundary", "py-mortgage--implement-payment", "py-uptime-report--nested-outages", "py-sensor-calibration--decimal-comma", "py-invoice-series--yearly-restart", "py-sql-builder--param-order", "py-beehive-log--swarm-season-rule", "py-shop-tax--free-shipping", "py-school-bus--drop-pickup-text", "py-chess-board--implement-knight-moves", "py-csv-join--keep-unmatched", "py-league-fixtures--circle-method", "py-race-pace--implement-riegel", "py-tide-table--next-high-water", "py-sitemap--lastmod", "py-envelope-budget--cover-overspending", "py-cash-rounding--refunds-change", "py-sleep-tracker--past-midnight", "py-survey-nps--nps-promoters", "py-astro-units--implement-format-duration", "py-ev-charging--dc-price", "py-shipping-labels--uk-postcodes", "py-housekeeping--round-up", "py-bank-ledger--positive-amounts", "py-opml-feeds--nested-outlines", "py-metro-routes--fix-bfs-queue", "py-thermostat--holiday-mode", "py-kanban-metrics--unsorted-events", "py-plant-nursery--cheapest-free", "py-bin-slotting--long-bays", "py-recipe-scaler--edge-zero-target", "py-hostel-beds--city-tax", "py-meeting-planner--wrap-midnight", "py-ebike-range--reserve", "py-flaky-tests--find-flaky", "py-cinema-seats--duplicate-in-request", "py-poker-hands--ace-low-straight", "py-sales-pivot--month-order", "py-rbac--inheritance-cycle", "py-md-footnotes--undefined-refs", "py-env-check--require-sentry", "py-rate-limiter--cap-refill", "py-playlist--fix-seconds-padding", "py-fifo-valuation--issue-fifo", "py-license-policy--allow-mpl"], "reasoning_effort": "high", "replacement_seeds": 2, "resume": {"adapter_file_sha256": "3caa952f83a0d341855487b147af93bdc0f9262caba547d93cb2492d669d5fd0", "adapter_sha256": "526abab758a9e07cb65b176c3379a57a1cec5c84ee9e32da0a0b011197383ef5", "optimizer_step": 3, "training_state_sha256": "d3672b01b665f223d0196fc9cb0125e13f836c0637394bdfba46b92b4e18991f"}, "run_id": "train-20261202b", "seconds": 17400, "split_sha256": "af6a48f7c10c6ec8591730a2cddfa159d9fe106ed7a5e899ee785ebda29f1e73", "stage": "train", "start_group_index": 16, "training_payload_sha256": "1a133a4024553545e60c063f091f34a57adcf32b6790b39db56b3c64705cabf1", "turn_limit": 512, "workspace_image": "im-ZQt0hujNuGuFDV5AUFSUhD"}
+
+[1ALoading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]
+[1ALoading checkpoint shards:  50%|█████     | 1/2 [00:00<00:00,  3.21it/s]
+[1ALoading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00,  3.87it/s]
+[1ALoading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00,  3.76it/s]
+Detected kernel version 4.19.0, which is below the recommended minimum of 5.5.0; this can cause the process to hang. It is recommended to upgrade the kernel to the minimum version or higher.
+episode g00016-0 reward=0.0 actions=5
+episode g00016-1 reward=0.0 actions=5
+episode g00016-2 reward=0.0 actions=11
+episode g00016-3 infrastructure or trace failure: Behavior replay mismatch: {'n': 512, 'mae': 0.012570760059465516, 'p95_error': 0.058933258056640625, 'max_error': 0.2914884090423584, 'correlation': 0.9997484375061682, 'ratio_min': 0.8978898693834413, 'ratio_p95': 1.0349371903773983, 'ratio_max': 1.338418119852814}
+episode g00016-4 reward=0.0 actions=10
+episode g00017-0 reward=1.0 actions=5
+episode g00017-1 reward=1.0 actions=4
+episode g00017-2 reward=1.0 actions=5
+episode g00017-3 reward=1.0 actions=6
+episode g00018-0 reward=1.0 actions=5
+episode g00018-1 reward=1.0 actions=5
+episode g00018-2 reward=1.0 actions=8
+episode g00018-3 reward=0.0 actions=4
+saved checkpoint 00004-00018 on actual update 4
+episode g00019-0 reward=0.0 actions=6
+episode g00019-1 infrastructure or trace failure: Behavior replay mismatch: {'n': 265, 'mae': 0.005163897093089584, 'p95_error': 0.022867053747177124, 'max_error': 0.45949506759643555, 'correlation': 0.9992885263495159, 'ratio_min': 0.9360816662552713, 'ratio_p95': 1.019027840071659, 'ratio_max': 1.5832743366109945}
+episode g00019-2 reward=0.0 actions=7
+episode g00019-3 reward=0.0 actions=11
+episode g00019-4 infrastructure or trace failure: Behavior replay mismatch: {'n': 459, 'mae': 0.0026089549231859445, 'p95_error': 0.012334823608398438, 'max_error': 0.28048455715179443, 'correlation': 0.9989742753027486, 'ratio_min': 0.7554176097516249, 'ratio_p95': 1.0013241213413269, 'ratio_max': 1.0666366130329001}
+episode g00019-5 reward=0.0 actions=11
+episode g00020-0 reward=0.0 actions=4
+episode g00020-1 reward=0.0 actions=4
+episode g00020-2 reward=0.0 actions=4
+episode g00020-3 reward=0.0 actions=4
+episode g00021-0 infrastructure or trace failure: Behavior replay mismatch: {'n': 395, 'mae': 0.004714127071984694, 'p95_error': 0.036925315856933594, 'max_error': 0.28372883796691895, 'correlation': 0.999618957628974, 'ratio_min': 0.7529707941175442, 'ratio_p95': 1.0067489370781262, 'ratio_max': 1.1209309933140383}
+episode g00021-1 reward=0.0 actions=8
+episode g00021-2 reward=0.0 actions=6
+episode g00021-3 infrastructure or trace failure: Behavior replay mismatch: {'n': 291, 'mae': 0.0017178089515437276, 'p95_error': 4.919484490528703e-05, 'max_error': 0.2834073305130005, 'correlation': 0.9905912169749591, 'ratio_min': 0.753212918760789, 'ratio_p95': 1.0000087007443816, 'ratio_max': 1.124151841258859}
+episode g00021-4 reward=0.0 actions=11
+episode g00021-5 reward=0.0 actions=11
+episode g00022-0 reward=0.0 actions=11
+episode g00022-1 reward=0.0 actions=11
+episode g00022-2 reward=0.0 actions=8
+episode g00022-3 reward=0.0 actions=11
+episode g00023-0 reward=1.0 actions=5
+episode g00023-1 reward=0.0 actions=7
+episode g00023-2 reward=1.0 actions=6
+episode g00023-3 reward=1.0 actions=7
+saved checkpoint 00005-00023 on actual update 5
+episode g00024-0 reward=0.0 actions=8
+episode g00024-1 infrastructure or trace failure: Behavior replay mismatch: {'n': 41, 'mae': 0.030587663631993608, 'p95_error': 0.03828859329223633, 'max_error': 1.0059727430343628, 'correlation': 0.966757598385871, 'ratio_min': 0.36568874056013034, 'ratio_p95': 1.0262534958872265, 'ratio_max': 1.0544526827626401}
+episode g00024-2 reward=0.0 actions=11
+episode g00024-3 reward=0.0 actions=4
+episode g00024-4 reward=1.0 actions=4
+saved checkpoint 00006-00024 on actual update 6
+episode g00025-0 reward=0.0 actions=8
+episode g00025-1 reward=1.0 actions=9
+episode g00025-2 reward=0.0 actions=11
+episode g00025-3 infrastructure or trace failure: Behavior replay mismatch: {'n': 20, 'mae': 0.017179951170959384, 'p95_error': 0.0428464412689209, 'max_error': 0.2854689359664917, 'correlation': 0.9963764007648005, 'ratio_min': 0.7516616904596157, 'ratio_p95': 1.0010549818260932, 'ratio_max': 1.0125855311340295}
+episode g00025-4 reward=1.0 actions=7
+saved checkpoint 00007-00025 on actual update 7
+Stopping app - user stopped from CLI.
+Runner terminated.
+┌───────────────────── Traceback (most recent call last) ─────────────────────┐
+│ C:\Users\metehan\Desktop\spark-rl\modal_app.py:352 in launch                │
+│                                                                             │
+│   351 │   print("Spark launch " + json.dumps(spec, sort_keys=True), flush=T │
+│ > 352 │   output = stage_job.remote(spec)                                   │
+│   353 │   print("Spark result " + json.dumps(output, sort_keys=True), flush │
+│                                                                             │
+│ C:\Users\metehan\Desktop\spark-rl\.venv-broker\Lib\site-packages\modal\_obj │
+│ ect.py:49 in wrapped                                                        │
+│                                                                             │
+│    48 │   │   await self.hydrate()                                          │
+│ >  49 │   │   return await method(self, *args, **kwargs)                    │
+│    50                                                                       │
+│                                                                             │
+│ C:\Users\metehan\Desktop\spark-rl\.venv-broker\Lib\site-packages\modal\_fun │
+│ ctions.py:2081 in remote                                                    │
+│                                                                             │
+│   2080 │   │                                                                │
+│ > 2081 │   │   return await self._call_function(args, kwargs)               │
+│   2082                                                                      │
+│                                                                             │
+│ C:\Users\metehan\Desktop\spark-rl\.venv-broker\Lib\site-packages\modal\_fun │
+│ ctions.py:2018 in _call_function                                            │
+│                                                                             │
+│   2017 │   │                                                                │
+│ > 2018 │   │   return await invocation.run_function()                       │
+│   2019                                                                      │
+│                                                                             │
+│ C:\Users\metehan\Desktop\spark-rl\.venv-broker\Lib\site-packages\modal\_fun │
+│ ctions.py:508 in run_function                                               │
+│                                                                             │
+│    507 │   │   │   │   │   # We immediately retry internal failures and the │
+│ >  508 │   │   │   │   │   self.attempt_token = await self._retry_input(met │
+│    509 │   │   │   │   │   continue                                         │
+│                                                                             │
+│ C:\Users\metehan\Desktop\spark-rl\.venv-broker\Lib\site-packages\modal\_fun │
+│ ctions.py:528 in _retry_input                                               │
+│                                                                             │
+│    527 │   │   )                                                            │
+│ >  528 │   │   retry_response = await self.stub.AttemptRetry(retry_request, │
+│    529 │   │   return retry_response.attempt_token                          │
+└─────────────────────────────────────────────────────────────────────────────┘
+ConflictError: function fu-DBoAjGPUk9ZzW1cmIwkXtD is stopped

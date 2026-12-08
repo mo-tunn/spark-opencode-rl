@@ -1,0 +1,34 @@
+# Frozen Step 19 task schedule. Existing BF16 runtime comes from main-train.toml.
+parent_run = "train-20261204-mixed5"
+checkpoint = "train-20261204-mixed5/checkpoints/00019-00066"
+fp16_policy = "19-fp16:ac789e6b84707ef81faade5e95e4f478b217a339c1f876bd49ed4992517b7ec3"
+screen_selection_sha256 = "e3663b4684565acbccf07a504943b96e879a4073afa567d18cff26670b4a63f3"
+worker_seconds = 7200
+hard_timeout_seconds = 7290
+cap_usd = "7.50"
+shortlist = "artifacts/kaggle-step19-wsl-screen/training-candidate-shortlist.json"
+shortlist_sha256 = "e525f2209f349ee28cbc3b02572ddc9e701557a01e3d95c92d9c4cebba977a86"
+screen_summary = "artifacts/kaggle-step19-wsl-screen/interactive-screen-summary.json"
+screen_summary_sha256 = "b30bc7dc96caeee34dc2e04813a6103217de7487655caaf8df09dc5eccbfacaf"
+screen_model_receipt = "artifacts/kaggle-step19-wsl-screen/interactive-model-receipt.json"
+screen_model_receipt_sha256 = "7aa70faaa365310bfba54c1f5c46612e7843fe076c106dafbef452dd7107632d"
+tasks = [
+    "py-sensor-calibration--decimal-comma",
+    "py-timesheet-pay--raise-overtime-threshold",
+    "py-beehive-log--swarm-season-rule",
+    "py-sleep-tracker--past-midnight",
+    "py-thermostat--holiday-mode",
+    "py-bin-slotting--long-bays",
+    "py-poker-hands--ace-low-straight",
+    "py-playlist--fix-seconds-padding",
+    "py-meeting-planner--wrap-midnight",
+    "py-rbac--inheritance-cycle",
+    "py-picking-route--two-digit-aisles",
+    "py-metro-routes--fix-bfs-queue",
+    "py-kanban-metrics--unsorted-events",
+    "py-env-check--require-sentry",
+    "py-sql-builder--param-order",
+    "py-ebike-range--reserve",
+    "py-cinema-seats--duplicate-in-request",
+    "py-sales-pivot--month-order",
+]

@@ -176,6 +176,9 @@ def main() -> None:
             with modal.forward(port) as tunnel:
                 result = asyncio.run(run_modal_episode(args, app, tunnel.url.rstrip("/")))
         payload = result.model_dump(mode="json", exclude={"session_id", "task_id"})
+        from .modal_harbor import SANDBOX_INITIALIZATION_SECONDS
+
+        payload["sandbox_initialization_seconds"] = list(SANDBOX_INITIALIZATION_SECONDS)
         try:
             trial_root = (args.output / "trial").resolve()
             native_logs = [path for path in trial_root.glob("*/agent/opencode.txt")

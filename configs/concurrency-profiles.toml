@@ -1,0 +1,70 @@
+# Prepared only; no Modal job is launched by this file.
+# Native rollout profiles use the same independently verified checkpoint,
+# frozen training tasks, BF16 LoRA and GRPO group size 4.
+stage = "train"
+worker_seconds = 900
+hard_timeout_seconds = 1020
+max_queue_size_multiplier = 4
+batch_wait_ms = 8.0
+gpu_compute_utilization_target_percent = 80
+gpu_compute_target_window_seconds = 600
+target_peak_pytorch_vram_percent = 80
+max_profile_vram_gib = 38
+base_revision = "0e60633b345b19ba9f56ed1fda197acd271e8546"
+parent_checkpoint_source = "independent-training-checkpoint-proof"
+task_source = "frozen-qualified-training-split"
+precision = "bf16"
+grpo_group_size = 4
+evaluation_split_allowed = false
+
+[[profiles]]
+name = "hf-serial-inference"
+inference_backend = "hf"
+rollout_concurrency = 1
+groups_per_update = 1
+inference_max_batch_size = 1
+
+[[profiles]]
+name = "cached-2"
+inference_backend = "l40s_cached"
+rollout_concurrency = 2
+groups_per_update = 1
+inference_max_batch_size = 2
+
+[[profiles]]
+name = "cached-4"
+inference_backend = "l40s_cached"
+rollout_concurrency = 4
+groups_per_update = 1
+inference_max_batch_size = 4
+
+[[profiles]]
+name = "scaled-8-cached-4"
+inference_backend = "l40s_cached"
+rollout_concurrency = 8
+groups_per_update = 2
+inference_max_batch_size = 4
+
+[[profiles]]
+name = "scaled-8-cached-8"
+inference_backend = "l40s_cached"
+rollout_concurrency = 8
+groups_per_update = 2
+inference_max_batch_size = 8
+
+[[profiles]]
+name = "scaled-16-cached-8"
+inference_backend = "l40s_cached"
+rollout_concurrency = 16
+groups_per_update = 4
+inference_max_batch_size = 8
+
+[[profiles]]
+name = "scaled-16-cached-16"
+inference_backend = "l40s_cached"
+# Priority candidate for future scale-up; width 16 is inference-only evidence
+# and currently fails the unchanged replay gate (2/64 rows). Do not train with
+# this profile until a complete source/checkpoint-bound qualification passes.
+rollout_concurrency = 16
+groups_per_update = 4
+inference_max_batch_size = 16

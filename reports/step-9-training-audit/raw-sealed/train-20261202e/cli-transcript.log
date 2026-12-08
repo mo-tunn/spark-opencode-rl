@@ -1,0 +1,133 @@
+Note that running a local entrypoint in detached mode only keeps the last triggered Modal function alive after the parent process has been killed or disconnected.
+✓ Initialized. View run at 
+https://modal.com/apps/metekizilcik/main/ap-CjG7iF7mNsUFbcNAlvGBrB
+✓ Created objects.
+├── ✓ Uploaded C:\Users\metehan\Desktop\spark-rl\modal_app.py
+├── ✓ Uploaded C:\Users\metehan\Desktop\spark-rl\src\spark_opencode_rl
+├── ✓ Uploaded C:\Users\metehan\Desktop\spark-rl\.cache\modal\tasks
+├── ✓ Uploaded pyproject.toml
+├── ✓ Uploaded uv.lock
+└── ✓ Created Function stage_job.
+Spark launch {"action_limit": 16, "adapter_file_sha256": null, "agent_timeout_seconds": 240, "available_credit_usd": "17.25901332", "bf16_adapter_sha256": null, "budget_stage": "train", "checkpoint": "train-20261202b/checkpoints/00007-00025", "checkpoint_proof_sha256": "a13f5ade6abd4cd8f1fd25090ea53f306f18934fdc0bbe56a7655497a97973a1", "committed_stage_usd": "8.00175618", "committed_total_usd": "14.12350418", "config_sha256": "66399769ad9bc0290ab5e03b18618f445c88d7190769979ee4c96a95da8fe55a", "credit_source": "operator-attestation", "disable_title": true, "enable_thinking": false, "episode_token_limit": 8192, "evaluation_payload_sha256": null, "evaluation_task_ids": null, "full_precision_bf16_reduction": true, "git_dirty": true, "git_revision": "3b4caf31acfb29e7411198080472f59e7ae3677a", "groups": 50, "hard_timeout": 12848, "hourly_upper_bound_usd": "3.5", "lock_sha256": "2254d0370cf7b960905751c64f83d05a276fdcba7d939324920bfbed2ae490ab", "max_groups_without_update": 8, "model_context_limit": 12288, "opencode_context_limit": 10240, "pilot_proof_sha256": "d2f2fc589e120906a4e3e33f2136a17a6ae986ab2d2d53b93f3312c81ec7b4f9", "pilot_task": "", "qualification_sha256": "abe9eb5993fea1c07e4f2159269c315852fc695668b15d1ce8944f56d46eba1a", "qualification_tasks": null, "qualified_tasks": ["py-wordle-hints--duplicate-letters", "py-pantry-stock--fix-restock-boundary", "py-md-linkcheck--skip-code", "py-timesheet-pay--raise-overtime-threshold", "py-picking-route--two-digit-aisles", "py-print-shop--tier-boundary", "py-mortgage--implement-payment", "py-uptime-report--nested-outages", "py-sensor-calibration--decimal-comma", "py-invoice-series--yearly-restart", "py-sql-builder--param-order", "py-beehive-log--swarm-season-rule", "py-shop-tax--free-shipping", "py-school-bus--drop-pickup-text", "py-chess-board--implement-knight-moves", "py-csv-join--keep-unmatched", "py-league-fixtures--circle-method", "py-race-pace--implement-riegel", "py-tide-table--next-high-water", "py-sitemap--lastmod", "py-envelope-budget--cover-overspending", "py-cash-rounding--refunds-change", "py-sleep-tracker--past-midnight", "py-survey-nps--nps-promoters", "py-astro-units--implement-format-duration", "py-ev-charging--dc-price", "py-shipping-labels--uk-postcodes", "py-housekeeping--round-up", "py-bank-ledger--positive-amounts", "py-opml-feeds--nested-outlines", "py-metro-routes--fix-bfs-queue", "py-thermostat--holiday-mode", "py-kanban-metrics--unsorted-events", "py-plant-nursery--cheapest-free", "py-bin-slotting--long-bays", "py-recipe-scaler--edge-zero-target", "py-hostel-beds--city-tax", "py-meeting-planner--wrap-midnight", "py-ebike-range--reserve", "py-flaky-tests--find-flaky", "py-cinema-seats--duplicate-in-request", "py-poker-hands--ace-low-straight", "py-sales-pivot--month-order", "py-rbac--inheritance-cycle", "py-md-footnotes--undefined-refs", "py-env-check--require-sentry", "py-rate-limiter--cap-refill", "py-playlist--fix-seconds-padding", "py-fifo-valuation--issue-fifo", "py-license-policy--allow-mpl"], "reasoning_effort": "high", "replacement_seeds": 2, "resume": {"adapter_file_sha256": "2e429b86814bf2eff3e1b62e4326f16863d6a93a28be2b15f1655a1433a98752", "adapter_sha256": "73074851288434546df56a154f4ceebbbfa79605d506f309d2e1c80f682b44ad", "optimizer_step": 7, "training_state_sha256": "b06ef364c5b4dc0c44343c6c86c961e2a67ada4603543c25177abfe68666a4c1"}, "run_id": "train-20261202e", "seconds": 12803, "split_sha256": "af6a48f7c10c6ec8591730a2cddfa159d9fe106ed7a5e899ee785ebda29f1e73", "stage": "train", "start_group_index": 26, "training_payload_sha256": "1a133a4024553545e60c063f091f34a57adcf32b6790b39db56b3c64705cabf1", "training_runtime": {"action_limit": 16, "agent_timeout_seconds": 240, "disable_title": true, "enable_thinking": false, "episode_token_limit": 8192, "full_precision_bf16_reduction": true, "model_context_limit": 12288, "opencode_context_limit": 10240, "reasoning_effort": "high", "replacement_seeds": 2, "turn_limit": 2048}, "training_task_order": ["py-astro-units--implement-format-duration", "py-timesheet-pay--raise-overtime-threshold", "py-tide-table--next-high-water", "py-shop-tax--free-shipping", "py-invoice-series--yearly-restart", "py-wordle-hints--duplicate-letters", "py-pantry-stock--fix-restock-boundary", "py-md-linkcheck--skip-code", "py-picking-route--two-digit-aisles", "py-print-shop--tier-boundary", "py-mortgage--implement-payment", "py-uptime-report--nested-outages", "py-sensor-calibration--decimal-comma", "py-sql-builder--param-order", "py-beehive-log--swarm-season-rule", "py-school-bus--drop-pickup-text", "py-chess-board--implement-knight-moves", "py-csv-join--keep-unmatched", "py-league-fixtures--circle-method", "py-race-pace--implement-riegel", "py-sitemap--lastmod", "py-envelope-budget--cover-overspending", "py-cash-rounding--refunds-change", "py-sleep-tracker--past-midnight", "py-survey-nps--nps-promoters", "py-ev-charging--dc-price", "py-shipping-labels--uk-postcodes", "py-housekeeping--round-up", "py-bank-ledger--positive-amounts", "py-opml-feeds--nested-outlines", "py-metro-routes--fix-bfs-queue", "py-thermostat--holiday-mode", "py-kanban-metrics--unsorted-events", "py-plant-nursery--cheapest-free", "py-bin-slotting--long-bays", "py-recipe-scaler--edge-zero-target", "py-hostel-beds--city-tax", "py-meeting-planner--wrap-midnight", "py-ebike-range--reserve", "py-flaky-tests--find-flaky", "py-cinema-seats--duplicate-in-request", "py-poker-hands--ace-low-straight", "py-sales-pivot--month-order", "py-rbac--inheritance-cycle", "py-md-footnotes--undefined-refs", "py-env-check--require-sentry", "py-rate-limiter--cap-refill", "py-playlist--fix-seconds-padding", "py-fifo-valuation--issue-fifo", "py-license-policy--allow-mpl"], "turn_limit": 2048, "workspace_image": "im-ZQt0hujNuGuFDV5AUFSUhD"}
+
+[1ALoading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]
+[1ALoading checkpoint shards:  50%|█████     | 1/2 [00:00<00:00,  3.03it/s]
+[1ALoading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00,  3.59it/s]
+[1ALoading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00,  3.49it/s]
+Detected kernel version 4.19.0, which is below the recommended minimum of 5.5.0; this can cause the process to hang. It is recommended to upgrade the kernel to the minimum version or higher.
+episode g00026-0 reward=0.0 actions=7
+episode g00026-1 infrastructure or trace failure: Behavior replay mismatch: {'n': 36, 'mae': 0.024773247046785702, 'p95_error': 0.11229252815246582, 'max_error': 0.2669699192047119, 'correlation': 0.9993255289081553, 'ratio_min': 0.765696103866709, 'ratio_p95': 1.05414557818616, 'ratio_max': 1.06913733330909}
+episode g00026-2 reward=0.0 actions=14
+episode g00026-3 reward=0.0 actions=6
+episode g00026-4 infrastructure or trace failure: Behavior replay mismatch: {'n': 495, 'mae': 0.001467867283262487, 'p95_error': 0.00017233542166650295, 'max_error': 0.24861979484558105, 'correlation': 0.9992984449327972, 'ratio_min': 0.7798764300624703, 'ratio_p95': 1.0000195325862853, 'ratio_max': 1.1989154374585327}
+episode g00026-5 reward=1.0 actions=4
+saved checkpoint 00008-00026 on actual update 8
+episode g00027-0 reward=1.0 actions=6
+episode g00027-1 reward=1.0 actions=6
+episode g00027-2 reward=1.0 actions=6
+episode g00027-3 reward=1.0 actions=6
+episode g00028-0 infrastructure or trace failure: Behavior replay mismatch: {'n': 11, 'mae': 0.04171687927051111, 'p95_error': 0.2671777009963989, 'max_error': 0.2671777009963989, 'correlation': 0.998265479612967, 'ratio_min': 0.9992337400440108, 'ratio_p95': 1.3062725516413662, 'ratio_max': 1.3062725516413662}
+episode g00028-1 reward=1.0 actions=7
+episode g00028-2 infrastructure or trace failure: Behavior replay mismatch: {'n': 95, 'mae': 0.014793803648061791, 'p95_error': 0.060143470764160156, 'max_error': 0.2794836163520813, 'correlation': 0.999651243804602, 'ratio_min': 0.7561741166041731, 'ratio_p95': 1.0462681946222234, 'ratio_max': 1.139651510051594}
+episode g00028-3 reward=1.0 actions=5
+episode g00028-4 reward=1.0 actions=6
+episode g00028-5 reward=1.0 actions=8
+episode g00029-0 reward=1.0 actions=10
+episode g00029-1 infrastructure or trace failure: Behavior replay mismatch: {'n': 51, 'mae': 0.006890186430070029, 'p95_error': 0.010478269308805466, 'max_error': 0.25997424125671387, 'correlation': 0.9996081470178979, 'ratio_min': 0.7710714473792288, 'ratio_p95': 1.0000026225496013, 'ratio_max': 1.0799672339412816}
+episode g00029-2 reward=1.0 actions=10
+episode g00029-3 reward=1.0 actions=8
+episode g00029-4 reward=0.0 actions=2
+saved checkpoint 00009-00029 on actual update 9
+episode g00030-0 reward=1.0 actions=10
+episode g00030-1 reward=1.0 actions=8
+episode g00030-2 infrastructure or trace failure: Behavior replay mismatch: {'n': 24, 'mae': 0.010224921322176783, 'p95_error': 0.0007014330476522446, 'max_error': 0.24415206909179688, 'correlation': 0.9999999917605515, 'ratio_min': 0.783368499068506, 'ratio_p95': 1.0001136697235324, 'ratio_max': 1.0004170873380216}
+episode g00030-3 reward=1.0 actions=10
+episode g00030-4 infrastructure or trace failure: Behavior replay mismatch: {'n': 242, 'mae': 0.007241008987938428, 'p95_error': 0.03366231918334961, 'max_error': 0.22721922397613525, 'correlation': 0.9997653163774002, 'ratio_min': 0.7967460972958503, 'ratio_p95': 1.0185943180746986, 'ratio_max': 1.0673473806665668}
+episode g00030-5 reward=1.0 actions=14
+episode g00031-0 infrastructure or trace failure: Behavior replay mismatch: {'n': 2048, 'mae': 0.012419782344640501, 'p95_error': 0.05551910400390625, 'max_error': 0.23850536346435547, 'correlation': 0.999819016421317, 'ratio_min': 0.787804462884654, 'ratio_p95': 1.038991040299663, 'ratio_max': 1.1830857957685987}
+episode g00031-1 infrastructure or trace failure: Behavior replay mismatch: {'n': 1173, 'mae': 0.013297641163905272, 'p95_error': 0.06183910369873047, 'max_error': 0.28371262550354004, 'correlation': 0.9997553839112242, 'ratio_min': 0.7801366923544462, 'ratio_p95': 1.0414931807101862, 'ratio_max': 1.3280512278567045}
+----------------------------------------
+Exception occurred during processing of request from ('127.0.0.1', 26099)
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/socketserver.py", line 697, in process_request_thread
+    self.finish_request(request, client_address)
+  File "/usr/local/lib/python3.12/socketserver.py", line 362, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+  File "/usr/local/lib/python3.12/socketserver.py", line 766, in __init__
+    self.handle()
+  File "/usr/local/lib/python3.12/http/server.py", line 436, in handle
+    self.handle_one_request()
+  File "/usr/local/lib/python3.12/http/server.py", line 424, in handle_one_request
+    method()
+  File "/opt/source/spark_opencode_rl/engine_http.py", line 103, in do_POST
+    self.respond(200, response)
+  File "/opt/source/spark_opencode_rl/engine_http.py", line 66, in respond
+    self.wfile.write(encoded)
+  File "/usr/local/lib/python3.12/socketserver.py", line 845, in write
+    self._sock.sendall(b)
+BrokenPipeError: [Errno 32] Broken pipe
+----------------------------------------
+episode g00031-2 infrastructure or trace failure: Behavior replay mismatch: {'n': 317, 'mae': 0.0030727103675333837, 'p95_error': 0.008156910538673401, 'max_error': 0.2583127021789551, 'correlation': 0.9994779398665474, 'ratio_min': 0.7723536776636666, 'ratio_p95': 1.001315989488131, 'ratio_max': 1.0903130773184588}
+episode g00032-0 reward=1.0 actions=4
+episode g00032-1 reward=1.0 actions=6
+episode g00032-2 reward=1.0 actions=6
+episode g00032-3 reward=1.0 actions=6
+episode g00033-0 infrastructure or trace failure: Behavior replay mismatch: {'n': 37, 'mae': 0.013103378093835607, 'p95_error': 0.08262491226196289, 'max_error': 0.3713388442993164, 'correlation': 0.9998687095152357, 'ratio_min': 0.6898101637122961, 'ratio_p95': 1.0000245504591896, 'ratio_max': 1.0049719023730705}
+episode g00033-1 infrastructure or trace failure: Behavior replay mismatch: {'n': 2048, 'mae': 0.011481532682929244, 'p95_error': 0.0539015531539917, 'max_error': 0.2602353096008301, 'correlation': 0.9998650433100158, 'ratio_min': 0.7708701713078149, 'ratio_p95': 1.0349798787057718, 'ratio_max': 1.2156763384429052}
+episode g00033-2 reward=0.0 actions=12
+----------------------------------------
+Exception occurred during processing of request from ('127.0.0.1', 46480)
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/socketserver.py", line 697, in process_request_thread
+    self.finish_request(request, client_address)
+  File "/usr/local/lib/python3.12/socketserver.py", line 362, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+  File "/usr/local/lib/python3.12/socketserver.py", line 766, in __init__
+    self.handle()
+  File "/usr/local/lib/python3.12/http/server.py", line 436, in handle
+    self.handle_one_request()
+  File "/usr/local/lib/python3.12/http/server.py", line 424, in handle_one_request
+    method()
+  File "/opt/source/spark_opencode_rl/engine_http.py", line 103, in do_POST
+    self.respond(200, response)
+  File "/opt/source/spark_opencode_rl/engine_http.py", line 66, in respond
+    self.wfile.write(encoded)
+  File "/usr/local/lib/python3.12/socketserver.py", line 845, in write
+    self._sock.sendall(b)
+BrokenPipeError: [Errno 32] Broken pipe
+----------------------------------------
+episode g00033-3 reward=0.0 actions=13
+----------------------------------------
+Exception occurred during processing of request from ('127.0.0.1', 32224)
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/socketserver.py", line 697, in process_request_thread
+    self.finish_request(request, client_address)
+  File "/usr/local/lib/python3.12/socketserver.py", line 362, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+  File "/usr/local/lib/python3.12/socketserver.py", line 766, in __init__
+    self.handle()
+  File "/usr/local/lib/python3.12/http/server.py", line 436, in handle
+    self.handle_one_request()
+  File "/usr/local/lib/python3.12/http/server.py", line 424, in handle_one_request
+    method()
+  File "/opt/source/spark_opencode_rl/engine_http.py", line 103, in do_POST
+    self.respond(200, response)
+  File "/opt/source/spark_opencode_rl/engine_http.py", line 66, in respond
+    self.wfile.write(encoded)
+  File "/usr/local/lib/python3.12/socketserver.py", line 845, in write
+    self._sock.sendall(b)
+BrokenPipeError: [Errno 32] Broken pipe
+----------------------------------------
+episode g00033-4 infrastructure or trace failure: Behavior replay mismatch: {'n': 2048, 'mae': 0.011803424041158112, 'p95_error': 0.051105499267578125, 'max_error': 0.2819700241088867, 'correlation': 0.9998491640547327, 'ratio_min': 0.8317914799960194, 'ratio_p95': 1.0343822789982062, 'ratio_max': 1.3257389791838774}
+episode g00034-0 reward=1.0 actions=9
+episode g00034-1 reward=1.0 actions=8
+episode g00034-2 reward=1.0 actions=5
+episode g00034-3 infrastructure or trace failure: Behavior replay mismatch: {'n': 142, 'mae': 0.019262850082791085, 'p95_error': 0.06960940361022949, 'max_error': 0.26129674911499023, 'correlation': 0.9997548630016454, 'ratio_min': 0.8833136464879723, 'ratio_p95': 1.0490879637130583, 'ratio_max': 1.298612970511106}
+episode g00034-4 infrastructure or trace failure: Behavior replay mismatch: {'n': 1905, 'mae': 0.01047591105113191, 'p95_error': 0.05298757553100586, 'max_error': 0.3377046585083008, 'correlation': 0.9998425658871462, 'ratio_min': 0.8541161043447448, 'ratio_p95': 1.032650882667171, 'ratio_max': 1.4017264542834253}
+episode g00034-5 infrastructure or trace failure: Behavior replay mismatch: {'n': 96, 'mae': 0.015066558331120916, 'p95_error': 0.07717537879943848, 'max_error': 0.2314434051513672, 'correlation': 0.9998214606873904, 'ratio_min': 0.7933875958834433, 'ratio_p95': 1.0338216263171554, 'ratio_max': 1.0802315094860897}
+episode g00035-0 reward=1.0 actions=9
+episode g00035-1 reward=0.0 actions=7
+episode g00035-2 infrastructure or trace failure: Behavior replay mismatch: {'n': 30, 'mae': 0.01874677645489555, 'p95_error': 0.17801353335380554, 'max_error': 0.2702993154525757, 'correlation': 0.9950309436619637, 'ratio_min': 0.7631510372500925, 'ratio_p95': 1.0268408296824623, 'ratio_max': 1.1948414913380265}
+episode g00035-3 infrastructure or trace failure: Behavior replay mismatch: {'n': 72, 'mae': 0.01954742218528259, 'p95_error': 0.05735659599304199, 'max_error': 0.35414910316467285, 'correlation': 0.998630169652959, 'ratio_min': 0.7840471400594289, 'ratio_p95': 1.0507991922530702, 'ratio_max': 1.424967637825267}
+episode g00035-4 infrastructure or trace failure: Behavior replay mismatch: {'n': 533, 'mae': 0.009966751646417383, 'p95_error': 0.050230979919433594, 'max_error': 0.33386945724487305, 'correlation': 0.9997397433107974, 'ratio_min': 0.7161472639623083, 'ratio_p95': 1.0354569726840457, 'ratio_max': 1.1008643909704903}
+episode g00036-0 reward=1.0 actions=5

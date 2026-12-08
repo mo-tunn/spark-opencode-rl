@@ -1,0 +1,2 @@
+run_id,group_index,group_id,status,observed_valid_groups,reward_mean,sample_reward_variance
+pilot-20261202g,1,g00000,updated,1,0.25,0.25

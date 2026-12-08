@@ -103,6 +103,12 @@ def main() -> None:
         record["next_native_episode"] = episode_id
         record["next_native_trace_sha256"] = hash_file(next_trace)
         record["full_precision_bf16_reduction"] = bool(launch.get("full_precision_bf16_reduction"))
+        worker_manifest = json.loads((run / "manifest.json").read_bytes())
+        attention_backend = launch.get("attention_backend", "eager")
+        if worker_manifest.get("attention_backend", "eager") != attention_backend:
+            raise ValueError("Native pilot worker used an unexpected attention backend")
+        record["attention_backend"] = attention_backend
+        record["parity_proof_sha256"] = launch.get("parity_proof_sha256")
         record["turn_limit"] = int(launch.get("turn_limit", 768))
         if launch.get("training_runtime"):
             record["training_runtime"] = launch["training_runtime"]

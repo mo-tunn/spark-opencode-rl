@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,6 +33,8 @@ class Sample:
     logprobs: tuple[float, ...]
     text: str
     stop: str
+    prefill_seconds: float = 0.0
+    decode_seconds: float = 0.0
 
 
 def verify_snapshot(snapshot: Path) -> None:
@@ -114,23 +117,148 @@ def sample(model, tokenizer, prompt: tuple[int, ...], *, seed: int, max_new_toke
         return_dict_in_generate=True, output_scores=True, use_cache=True,
     )
     cuda_devices = [model.device.index or 0] if model.device.type == "cuda" else []
+    started = time.perf_counter()
+    timing = _FirstLogitsTimer(started)
     with torch.inference_mode(), torch.random.fork_rng(devices=cuda_devices):
         torch.random.default_generator.manual_seed(seed)
         if cuda_devices:
             torch.cuda.default_generators[cuda_devices[0]].manual_seed(seed)
         output = model.generate(input_ids, generation_config=generation, use_model_defaults=False,
-                                attention_mask=torch.ones_like(input_ids))
+                                attention_mask=torch.ones_like(input_ids), logits_processor=[timing])
         generated = output.sequences[0, len(prompt):]
         if len(output.scores) != len(generated) or not len(generated):
             raise InvalidTrace("Generation scores are missing or misaligned")
-        logprobs = tuple(
-            scores[0].float().log_softmax(dim=-1)[token].item()
-            for scores, token in zip(output.scores, generated, strict=True)
-        )
+        logprobs = _sampled_logprobs(output.scores, generated)
         tokens = tuple(generated.tolist())
     stop = "stop" if tokens[-1] == tokenizer.eos_token_id else "length"
     visible_tokens = tokens[:-1] if stop == "stop" else tokens
-    return Sample(prompt, tokens, logprobs, tokenizer.decode(visible_tokens), stop)
+    elapsed = time.perf_counter() - started
+    prefill = max(0.0, timing.first_logits_at - started) if timing.first_logits_at else elapsed
+    return Sample(prompt, tokens, logprobs, tokenizer.decode(visible_tokens), stop,
+                  prefill, max(0.0, elapsed - prefill))
+
+
+def _sampled_logprobs(scores, generated) -> tuple[float, ...]:
+    """Read sampled logprobs from HF generation scores with one host transfer."""
+    import torch
+
+    # Bound the temporary full-vocabulary tensors even for long completions.
+    chunk_size = 32
+    selected = []
+    for start in range(0, len(scores), chunk_size):
+        end = min(start + chunk_size, len(scores))
+        logits = torch.cat(scores[start:end], dim=0).float()
+        token_ids = generated[start:end].unsqueeze(-1)
+        selected.append(logits.log_softmax(dim=-1).gather(-1, token_ids).squeeze(-1))
+    return tuple(torch.cat(selected).tolist())
+
+
+class _FirstLogitsTimer:
+    """Observe the first post-prefill logits without changing their values."""
+
+    def __init__(self, started: float):
+        self.started = started
+        self.first_logits_at: float | None = None
+
+    def __call__(self, _input_ids, scores):
+        if self.first_logits_at is None:
+            self.first_logits_at = time.perf_counter()
+        return scores
+
+
+def sample_batch(model, tokenizer, prompts: list[tuple[int, ...]], *, seeds: list[int],
+                 max_new_tokens: list[int], context_limit: int) -> list[Sample]:
+    """Seed-isolated cached decoding for a dynamically assembled microbatch.
+
+    The HF continuous-batching path depends on paged-attention model hooks that
+    the pinned Spark remote-code implementation does not expose. This explicit
+    dense-cache microbatch keeps one RNG per request and returns each sampled
+    token's probability from the exact batched logits used for sampling.
+    """
+    import torch
+
+    size = len(prompts)
+    if size < 2 or len(seeds) != size or len(max_new_tokens) != size:
+        raise ValueError("Batched sampling requires at least two aligned requests")
+    if model.training:
+        raise ValueError("Policy must be in eval mode during sampling")
+    if any(not p or n < 1 or len(p) + n > context_limit
+           for p, n in zip(prompts, max_new_tokens, strict=True)):
+        raise InvalidTrace("Batched generation exceeds the configured context limit")
+    device = model.device
+    pad_id = tokenizer.pad_token_id
+    if pad_id is None:
+        pad_id = tokenizer.eos_token_id
+    if pad_id is None:
+        raise ValueError("Batched prompts require a pad or EOS token ID")
+    width = max(map(len, prompts))
+    input_ids = torch.full((size, width), pad_id, dtype=torch.long, device=device)
+    attention_mask = torch.zeros((size, width), dtype=torch.long, device=device)
+    prompt_lengths = torch.tensor([len(p) for p in prompts], dtype=torch.long, device=device)
+    for row, prompt in enumerate(prompts):
+        start = width - len(prompt)
+        input_ids[row, start:] = torch.tensor(prompt, dtype=torch.long, device=device)
+        attention_mask[row, start:] = 1
+    position_ids = (attention_mask.cumsum(-1) - 1).clamp_min(0)
+    generators = [torch.Generator(device=device).manual_seed(int(seed)) for seed in seeds]
+    output_ids: list[list[int]] = [[] for _ in prompts]
+    output_logprobs: list[list[torch.Tensor]] = [[] for _ in prompts]
+    active = [True] * size
+    pad_token = torch.full((1,), pad_id, dtype=torch.long, device=device)
+    started = time.perf_counter()
+    with torch.inference_mode():
+        prefill_result = model(input_ids=input_ids, attention_mask=attention_mask,
+                               position_ids=position_ids,
+                               cache_position=torch.arange(width, device=device),
+                               logits_to_keep=1, use_cache=True)
+        prefill_seconds = time.perf_counter() - started
+        past_key_values = prefill_result.past_key_values
+        logits = prefill_result.logits[:, -1, :].float()
+        for step in range(max(max_new_tokens)):
+            sampled = []
+            for row in range(size):
+                if not active[row]:
+                    sampled.append(pad_token)
+                    continue
+                row_logits = logits[row]
+                row_logprobs = torch.log_softmax(row_logits, dim=-1)
+                token = torch.multinomial(row_logprobs.exp(), 1, generator=generators[row])
+                sampled.append(token)
+                output_logprobs[row].append(row_logprobs.gather(0, token))
+
+            next_tokens = torch.cat(sampled)
+            next_active = active.copy()
+            for row, token in enumerate(next_tokens.tolist()):
+                if not active[row]:
+                    continue
+                output_ids[row].append(token)
+                if token == tokenizer.eos_token_id or len(output_ids[row]) >= max_new_tokens[row]:
+                    next_active[row] = False
+            if not any(next_active):
+                break
+            attention_mask = torch.cat((attention_mask, torch.tensor(
+                [next_active], dtype=torch.long, device=device).T), dim=1)
+            position_ids = (prompt_lengths + torch.tensor(
+                [len(ids) - 1 for ids in output_ids], dtype=torch.long, device=device)).unsqueeze(1)
+            decoded = model(input_ids=next_tokens.unsqueeze(1), attention_mask=attention_mask,
+                            position_ids=position_ids,
+                            cache_position=torch.tensor([width + step], device=device),
+                            past_key_values=past_key_values, logits_to_keep=1, use_cache=True)
+            past_key_values = decoded.past_key_values
+            logits = decoded.logits[:, -1, :].float()
+            active = next_active
+        captured_logprobs = [tuple(torch.cat(row).tolist()) if row else () for row in output_logprobs]
+    decode_seconds = max(0.0, time.perf_counter() - started - prefill_seconds)
+    results = []
+    for prompt, tokens, logprobs in zip(prompts, output_ids, captured_logprobs, strict=True):
+        if not tokens or len(tokens) != len(logprobs):
+            raise InvalidTrace("Batched generation scores are missing or misaligned")
+        stop = "stop" if tokens[-1] == tokenizer.eos_token_id else "length"
+        visible = tokens[:-1] if stop == "stop" else tokens
+        results.append(Sample(tuple(prompt), tuple(tokens), logprobs,
+                              tokenizer.decode(visible), stop,
+                              prefill_seconds / size, decode_seconds / size))
+    return results
 
 
 def replay_logprobs(model, sample: Sample):

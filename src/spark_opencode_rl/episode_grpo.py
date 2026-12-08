@@ -69,6 +69,22 @@ class EpisodeGRPO:
         if not cpu_fixture:
             model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
 
+    def replay_loss_logprobs(self, sample) -> tuple[float, ...]:
+        """Recompute a captured turn using the same scorer as the GRPO objective."""
+        torch = self.torch
+        ids = torch.tensor([sample.prompt_ids + sample.output_ids], device=self.model.device)
+        was_training = self.model.training
+        self.model.train()
+        try:
+            with torch.no_grad():
+                scores, _, _ = self.trainer._get_per_token_logps_and_entropies(
+                    self.model, ids, torch.ones_like(ids), len(sample.output_ids), compute_entropy=True,
+                    compute_aux_loss=self.trainer.aux_loss_enabled,
+                )
+            return tuple(scores[0].float().tolist())
+        finally:
+            self.model.train(was_training)
+
     def advantages(self, episodes: tuple[Episode, ...]) -> tuple[float, ...]:
         from trl.trainer.utils import nanstd
 
@@ -83,9 +99,19 @@ class EpisodeGRPO:
         torch = self.torch
         adv = self.advantages(episodes)
         before = adapter_hash(self.model)
+        processed_action_tokens = sum(
+            sum(turn.loss_mask[len(turn.prompt):])
+            for episode in episodes for turn in episode.action_turns(self.context_limit))
+        effective_tokens = sum(
+            sum(turn.loss_mask[len(turn.prompt):])
+            for episode, advantage in zip(episodes, adv, strict=True) if advantage != 0
+            for turn in episode.action_turns(self.context_limit))
         record = {"rewards": [ep.reward for ep in episodes], "advantages": adv,
                   "group_id": episodes[0].group_id, "policy_version": episodes[0].policy,
-                  "adapter_sha256_before": before, "optimizer_step": self.step}
+                  "adapter_sha256_before": before, "optimizer_step": self.step,
+                  "processed_action_tokens": processed_action_tokens,
+                  "effective_loss_tokens": effective_tokens,
+                  "zero_advantage_group": not any(adv)}
         if not any(adv):
             return record | {"updated": False, "skip": "tied_rewards"}
         self.model.train()

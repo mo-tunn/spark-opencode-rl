@@ -1,0 +1,6 @@
+run_id,episode_id,task_id,scored_index,reward,cumulative_pass_rate,episode_seconds,generated_tokens,generated_tokens_per_engine_second,seconds_since_first_attempt,rolling_pass_rate_8
+pilot-20261202g,g00000-0,py-ev-charging--dc-price,1,0.0,0.0,128.181773086,1055,12.580407969989958,128.181767,0.0
+pilot-20261202g,g00000-1,py-ev-charging--dc-price,2,0.0,0.0,40.880710239999985,168,11.460983505483021,169.270327,0.0
+pilot-20261202g,g00000-2,py-ev-charging--dc-price,3,0.0,0.0,187.13032117400002,1993,13.59977882772906,356.474078,0.0
+pilot-20261202g,g00000-3,py-ev-charging--dc-price,4,1.0,0.25,62.75346396400005,314,10.323938351787849,419.455979,0.25
+pilot-20261202g,g00000-sync-0,py-ev-charging--dc-price,5,0.0,0.2,143.98197474999995,1291,12.98235683894613,727.942393,0.2
